@@ -9,7 +9,7 @@
 // ============================================================================
 import assert from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
-import { name, inject, apply } from '../lib/index.js'
+import { name, inject, apply, checkRpcRequest } from '../lib/index.js'
 import { lintRunbook, parseRunbook, buildRunbookRun, collectParamNames, parseParamDeclarations } from '../lib/runbooks.js'
 import { planSteps } from '../lib/steps-engine.js'
 
@@ -73,6 +73,80 @@ assert.equal(routes.length, 1, '应注册一条 RPC 路由')
 assert.equal(routes[0].kind, 'prefix', 'RPC 路由应为 prefix 类型')
 assert.equal(routes[0].path, '/dsh-workbench-ecs', 'RPC 路由路径应为 /dsh-workbench-ecs')
 assert.ok(typeof routes[0].handler === 'function', 'RPC 路由应有 handler')
+
+// ---- v0.10.0 安全: 设置页 RPC 的跨站防护 ----
+// 这条路由能让本机执行 workbench CLI(等于对用户的云主机执行命令), 必须挡住:
+//   1. 简单请求 CSRF(text/plain 不预检) -> 强制 application/json
+//   2. DNS rebinding(域名 Host)          -> 只信任回环名 / IP 字面量 / 显式白名单
+{
+  const verdict = (headers, env) => checkRpcRequest({ method: 'POST', headers }, env)
+  // 正常面板请求: 同源 + JSON
+  assert.equal(verdict({ host: '127.0.0.1:3080', 'content-type': 'application/json' }).ok, true)
+  assert.equal(verdict({
+    host: 'localhost:3080', 'content-type': 'application/json; charset=utf-8', origin: 'http://localhost:3080',
+  }).ok, true)
+  assert.equal(verdict({ host: '[::1]:19387', 'content-type': 'application/json' }).ok, true)
+  assert.equal(verdict({ host: '192.168.1.9:3080', 'content-type': 'application/json' }).ok, true,
+    'IP 字面量无法被 DNS 重绑定, 应放行(局域网直连 IP 不受影响)')
+  // 简单请求 CSRF
+  assert.equal(verdict({ host: '127.0.0.1:3080', 'content-type': 'text/plain' }).status, 415)
+  assert.equal(verdict({ host: '127.0.0.1:3080' }).status, 415, '缺 Content-Type 也拒绝')
+  assert.equal(verdict({ host: '127.0.0.1:3080', 'content-type': 'multipart/form-data' }).status, 415)
+  // DNS rebinding: Host 是域名, 且 Origin 与之一致(旧逻辑看不出问题)
+  const rebind = verdict({ host: 'evil.example:3080', 'content-type': 'application/json', origin: 'http://evil.example:3080' })
+  assert.equal(rebind.ok, false, '域名 Host 必须拒绝: ' + JSON.stringify(rebind))
+  assert.equal(rebind.status, 403)
+  // 跨站 Origin
+  assert.equal(verdict({ host: '127.0.0.1:3080', 'content-type': 'application/json', origin: 'http://evil.example' }).status, 403)
+  // 缺 Host
+  assert.equal(verdict({ 'content-type': 'application/json' }).status, 403)
+  // 显式白名单(自定义域名部署)
+  const env = { DSH_WORKBENCH_ECS_TRUSTED_HOSTS: 'dsh.box, dsh.box:3080' }
+  assert.equal(verdict({ host: 'dsh.box:3080', 'content-type': 'application/json', origin: 'http://dsh.box:3080' }, env).ok, true)
+  console.log('rpc guard OK: 同源 JSON 放行; text/plain 与域名 Host 一律拒绝')
+}
+
+// ---- 路由层接线: 拒绝必须发生在读取 body 之前 ----
+await (async () => {
+  const streamCalls = []
+  const req = {
+    method: 'POST',
+    url: '/dsh-workbench-ecs/rpc',
+    headers: { host: '127.0.0.1:3080', 'content-type': 'text/plain' },
+    on() { streamCalls.push('on') },
+    destroy() {},
+  }
+  const res = {
+    code: 0,
+    body: '',
+    writeHead(code) { this.code = code },
+    end(body) { this.body = String(body) },
+  }
+  await routes[0].handler(req, res)
+  assert.equal(res.code, 415, 'text/plain 的 rpc 请求必须在读 body 前被拒: ' + res.body)
+  assert.equal(streamCalls.length, 0, '被拒请求不应挂上 body 读取回调')
+  const parsed = JSON.parse(res.body)
+  assert.equal(parsed.ok, false)
+  assert.ok(String(parsed.error).includes('application/json'), parsed.error)
+
+  // 正向: 同源 JSON 必须放行并能走完路由(此处环境无 subprocess, 应落到 status 的降级分支)
+  const okReq = {
+    method: 'POST',
+    url: '/dsh-workbench-ecs/rpc',
+    headers: { host: '127.0.0.1:3080', 'content-type': 'application/json', origin: 'http://127.0.0.1:3080' },
+    on(event, handler) { if (event === 'end') this._end = handler },
+    destroy() {},
+  }
+  const okRes = { code: 0, body: '', writeHead(code) { this.code = code }, end(body) { this.body = String(body) } }
+  const pending = routes[0].handler(okReq, okRes)
+  okReq._end()
+  await pending
+  assert.equal(okRes.code, 200, '同源 JSON 请求应被放行: ' + okRes.body)
+  const okBody = JSON.parse(okRes.body)
+  assert.equal(okBody.cli_ok, false, '无 subprocess 时应走降级分支而不是被守卫拦住: ' + okRes.body)
+})()
+
+
 
 // ---- 每个工具的关键契约 ----
 for (const def of captured) {

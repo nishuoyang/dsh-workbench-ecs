@@ -1,0 +1,85 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0f14; color: #dfe7ef; font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; }
+.wrap { width: 1400px; padding: 34px 40px 42px; }
+.top { display:flex; align-items:center; justify-content:space-between; padding-bottom: 18px; border-bottom: 1px solid #1f2a37; }
+.brand { display:flex; align-items:center; gap:12px; }
+.dot { width:10px; height:10px; border-radius:50%; background:#45d483; box-shadow:0 0 12px #45d48388; }
+.name { font-size: 21px; font-weight: 700; }
+.ver { font-size: 12px; color:#0b0f14; background:#4cc2ff; padding:2px 8px; border-radius: 999px; font-weight:700; }
+.ws { font-family: Consolas, monospace; font-size: 12.5px; color:#8b9bb0; }
+.prompt { display:flex; gap:12px; margin: 22px 0 18px; }
+.avatar { width:30px;height:30px;border-radius:9px;background:#1b2b3a;color:#4cc2ff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700; flex:none; }
+.bubble { background:#152030; border:1px solid #1f2a37; border-radius: 12px; padding: 12px 16px; font-size: 14.5px; line-height:1.65; }
+.card { border:1px solid #1f2a37; border-radius: 12px; background: #0f151d; margin-bottom: 13px; overflow:hidden; }
+.card-h { display:flex; align-items:center; gap:10px; padding: 10px 16px; background:#121a24; border-bottom:1px solid #1f2a37; }
+.tag { font-family: Consolas, monospace; font-size: 11px; color:#4cc2ff; border:1px solid #21516b; background:#0d2230; padding:1px 7px; border-radius: 6px; }
+.tool { font-family: Consolas, monospace; font-size: 13px; font-weight: 700; color:#cfe6f5; }
+.desc { font-size: 12px; color:#8b9bb0; margin-left:auto; }
+.card-b { padding: 12px 16px 14px; }
+.cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.3px; line-height: 1.7; color:#bfe3ff; background:#0a1017; border:1px solid #1b2634; border-radius: 8px; padding: 9px 12px; white-space: pre-wrap; word-break: break-all; }
+.cmd .p { color:#5f7285; }
+.out { font-family: Consolas, monospace; font-size: 12.2px; line-height: 1.72; color:#9fb0c2; margin-top: 9px; white-space: pre-wrap; }
+.out .ok { color:#45d483; }
+.out .warn { color:#f2c14e; }
+.out .dim { color:#6f8296; }
+.guard { margin-top: 22px; border-top:1px solid #1f2a37; padding-top: 16px; display:flex; gap:10px; flex-wrap: wrap; }
+.chip { font-size: 11.5px; color:#8b9bb0; border:1px solid #1f2a37; background:#0f151d; padding: 5px 10px; border-radius: 999px; }
+.chip b { color:#cfe6f5; font-weight:600; }
+</style></head><body><div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="dot"></span><span class="name">dsh-workbench-ecs</span><span class="ver">v0.10.0</span></div>
+    <div class="ws">工作区 E:\AiProject\dsh-workbench-ecs · 会话效果（工具卡片实际长什么样）</div>
+  </div>
+
+  <div class="prompt"><div class="avatar">你</div><div class="bubble">nailong-server 502 了，帮我看看。先别动线上，给我个结论和回滚方案。</div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">terminal</span><span class="tool">ecs_find</span><span class="desc">跨地域检索 · 22 地域并发 4 · 不用猜地域</span></div><div class="card-b">
+    <div class="cmd">workbench list ecs --region cn-shanghai --output json　<span class="p">（22 个地域并发执行）</span></div>
+    <div class="out">命中 1 台：<span class="ok">i-uf66ct2o35p7fjcd0sru</span> · nailong-server · cn-shanghai · 47.100.x.x · Running
+<span class="dim">同时列出工作区锚点 .dsh/workbench-ecs/instances.json（后续可直接写锚点名）</span></div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">read_only</span><span class="tool">ecs_exec</span><span class="desc">只读护栏：写操作进远端前就被拒</span></div><div class="card-b">
+    <div class="cmd">workbench exec --instance-id i-uf66ct2o35p7fjcd0sru --command 'docker ps --format "{{.Names}}  {{.Status}}"' --timeout 60 --output json</div>
+    <div class="out">nailong-server   Up 3 hours (healthy)
+nginx-proxy      Up 3 hours
+<span class="ok">[exit code: 0]</span>　<span class="dim">[read_only: 已启用只读护栏]</span></div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">script</span><span class="tool">ecs_exec</span><span class="desc">脚本直送：多行 + 嵌套引号零转义</span></div><div class="card-b">
+    <div class="cmd">n=$(grep -c " 502 " /var/log/nginx/access.log 2&gt;/dev/null || echo 0)
+echo "502 计数: $n"
+docker logs --tail 20 nailong-server 2&gt;&amp;1 | tail -5</div>
+    <div class="out"><span class="dim">投递 1 次 + 执行 1 次 = 2 次 CLI；脚本正文不出现在 argv 里（base64 → 落盘 → 字节数校验）</span>
+502 计数: 137
+2026/12/01 21:40:02 upstream timed out (110) while reading response header
+<span class="ok">[exit code: 0]</span></div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">cursor</span><span class="tool">ecs_log</span><span class="desc">按字节游标续读，不丢段不重复</span></div><div class="card-b">
+    <div class="cmd">workbench exec --instance-id i-uf66… --command 'n=$(wc -c &lt; "/tmp/.dsh-ecs-x/out.log"); printf "__DSH_ECS_META__ %s\n" "$n"; tail -c +1 … | head -c 262144' --timeout 60</div>
+    <div class="out">47 行 · next_offset: 8192 · total_bytes: 8192 · eof: true
+<span class="dim">下次带上 after: 8192 就只会拿到新增部分</span></div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">dry_run</span><span class="tool">ecs_deploy</span><span class="desc">预演：只回计划，零命令、零审批</span></div><div class="card-b">
+    <div class="out">[0] 上传 dist/nailong-server.jar → /opt/app/　<span class="dim">(sha256 默认校验)</span>
+[1] 执行 docker compose restart nailong-server　<span class="dim">timeout 180</span>
+[2] 断言 curl -fsS http://127.0.0.1/health 含 "ready"
+[3] 读取日志 /opt/app/logs/app.log（tail，2s 轮询）</div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><span class="tag">zero-remote</span><span class="tool">ecs_runbook</span><span class="desc">校验跑书：不触达任何实例</span></div><div class="card-b">
+    <div class="out">runbook "release"：<span class="ok">0 error / 0 warn</span> · 4 steps · 参数 {sha{'}'} 已给
+<span class="dim">再 plan 一次 → 逐条命令 + 逐步幂等性（哪步可重跑、哪步会把容器重启）</span></div>
+  </div></div>
+
+  <div class="guard">
+    <span class="chip"><b>破坏性命令</b> 走审批，没获批就不执行</span>
+    <span class="chip"><b>只读护栏</b> 命中逐条列位置</span>
+    <span class="chip"><b>实例锁</b> 同实例串行</span>
+    <span class="chip"><b>快照</b> 采集恒只读 → 回滚点</span>
+    <span class="chip"><b>本机路径</b> 越界走审批</span>
+  </div>
+</div></body></html>

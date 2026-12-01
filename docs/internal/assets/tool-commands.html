@@ -1,0 +1,125 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b0f14; color: #dfe7ef; font-family: "Microsoft YaHei", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.wrap { width: 1400px; padding: 34px 40px 42px; }
+.top { display:flex; align-items:center; justify-content:space-between; padding-bottom: 18px; border-bottom: 1px solid #1f2a37; }
+.brand { display:flex; align-items:center; gap:12px; }
+.dot { width:10px; height:10px; border-radius:50%; background:#45d483; box-shadow:0 0 12px #45d48388; }
+.name { font-size: 21px; font-weight: 700; letter-spacing:.2px; }
+.ver { font-size: 12px; color:#0b0f14; background:#4cc2ff; padding:2px 8px; border-radius: 999px; font-weight:700; }
+.ws { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; color:#8b9bb0; }
+h1 { font-size: 15px; color:#8b9bb0; font-weight: 500; margin: 22px 0 14px; letter-spacing:.4px; }
+.card { border:1px solid #1f2a37; border-radius: 12px; background: #0f151d; margin-bottom: 14px; overflow:hidden; }
+.card-h { display:flex; align-items:center; gap:10px; padding: 11px 16px; background:#121a24; border-bottom:1px solid #1f2a37; }
+.tag { font-family: Consolas, monospace; font-size: 11px; color:#4cc2ff; border:1px solid #21516b; background:#0d2230; padding:1px 7px; border-radius: 6px; }
+.tool { font-family: Consolas, monospace; font-size: 13px; font-weight: 700; color:#cfe6f5; }
+.desc { font-size: 12px; color:#8b9bb0; margin-left:auto; }
+.card-b { padding: 13px 16px 15px; }
+.cmd { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.4px; line-height: 1.75; color:#bfe3ff; background:#0a1017; border:1px solid #1b2634; border-radius: 8px; padding: 9px 12px; white-space: pre-wrap; word-break: break-all; }
+.cmd .p { color:#5f7285; }
+.cmd .s { color:#9ad8a8; }
+.out { font-family: Consolas, monospace; font-size: 12.2px; line-height: 1.7; color:#9fb0c2; margin-top: 9px; white-space: pre-wrap; }
+.out .ok { color:#45d483; }
+.out .warn { color:#f2c14e; }
+.prompt { display:flex; gap:12px; margin: 18px 0 20px; }
+.avatar { width:28px;height:28px;border-radius:8px;background:#1b2b3a;color:#4cc2ff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700; flex:none; }
+.bubble { background:#152030; border:1px solid #1f2a37; border-radius: 12px; padding: 11px 15px; font-size: 14px; line-height:1.6; }
+.guard { margin-top: 24px; border-top:1px solid #1f2a37; padding-top: 16px; display:flex; gap:10px; flex-wrap: wrap; }
+.chip { font-size: 11.5px; color:#8b9bb0; border:1px solid #1f2a37; background:#0f151d; padding: 5px 10px; border-radius: 999px; }
+.chip b { color:#cfe6f5; font-weight:600; }
+
+table { width:100%; border-collapse: collapse; }
+th { text-align:left; font-size: 11.5px; color:#6f8296; font-weight:600; letter-spacing:.6px; padding: 0 12px 9px; border-bottom:1px solid #1f2a37; }
+td { vertical-align: top; padding: 12px; border-bottom:1px solid #161f2a; font-size: 12.4px; line-height:1.65; }
+td.tool { font-family: Consolas, monospace; font-weight:700; color:#cfe6f5; white-space:nowrap; }
+td.in { font-family: Consolas, monospace; color:#9fb0c2; font-size:12px; }
+td.cmd { font-family: Consolas, "Cascadia Mono", monospace; color:#bfe3ff; font-size:12px; word-break: break-all; }
+td.cmd em { color:#6f8296; font-style: normal; }
+td.out { color:#8b9bb0; font-size: 11.8px; }
+.note { color:#6f8296; font-size: 11.5px; }
+.badge { display:inline-block; font-size:10.5px; color:#f2c14e; border:1px solid #4a3d1e; background:#241d0f; border-radius:5px; padding:0 5px; margin-left:6px; }
+</style></head><body><div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="dot"></span><span class="name">dsh-workbench-ecs</span><span class="ver">v0.10.0</span></div>
+    <div class="ws">工作区 E:\AiProject\dsh-workbench-ecs · 11 个工具</div>
+  </div>
+  <h1>11 个工具 · 13 种主要用法：你写什么 → 插件实际下发给 workbench CLI 的命令</h1>
+  <table>
+    <tr><th style="width:132px">工具</th><th style="width:250px">你写的参数</th><th>实际下发（argv 直投，不经本地 shell）</th><th style="width:210px">返回要点</th></tr>
+
+    <tr><td class="tool">ecs_list</td>
+      <td class="in">{ region: "cn-shanghai",<br>status: "Running" }</td>
+      <td class="cmd">workbench list ecs --region cn-shanghai --status Running --output json</td>
+      <td class="out">instances[] · count · pagination_note（顶到 limit 会提示无法翻页）</td></tr>
+
+    <tr><td class="tool">ecs_find</td>
+      <td class="in">{ keyword: "nailong",<br>region: "all" }</td>
+      <td class="cmd"><em>对 22 个地域并发（默认 4）</em><br>workbench list ecs --region &lt;每个地域&gt; --output json</td>
+      <td class="out">hits[{region,count}] · regions_failed[] · anchors（工作区锚点）</td></tr>
+
+    <tr><td class="tool">ecs_exec</td>
+      <td class="in">{ instance_id,<br>command: "df -h" }</td>
+      <td class="cmd">workbench exec --instance-id i-… --command 'df -h' --timeout 60 --output json</td>
+      <td class="out">exit_code · output · stderr · timed_out→124 · 大输出 spill 路径</td></tr>
+
+    <tr><td class="tool">ecs_exec<span class="badge">script</span></td>
+      <td class="in">{ script: "多行脚本",<br>shell: "bash" }</td>
+      <td class="cmd"><em>① 投递（写 base64 + 解码合并成一条）</em><br>printf '%s' '&lt;base64&gt;' &gt; '/tmp/.dsh-ecs-x.b64' &amp;&amp; { base64 -d '/tmp/.dsh-ecs-x.b64' …; } &gt; '/tmp/.dsh-ecs-x.sh'<br><em>② 执行（字节数校验 + 透传退出码 + 清理）</em><br>n=$(wc -c &lt; '/tmp/.dsh-ecs-x.sh'); [ "$n" -eq N ] || exit 97; bash '/tmp/.dsh-ecs-x.sh'; rc=$?; rm -f …; exit $rc</td>
+      <td class="out">脚本正文零转义（不进 shell 引用层）· 1KB 脚本共 2 次 CLI</td></tr>
+
+    <tr><td class="tool">ecs_log</td>
+      <td class="in">{ path: "/tmp/…/out.log",<br>after: 0 }</td>
+      <td class="cmd">workbench exec --instance-id i-… --command 'n=$(wc -c &lt; …); printf "__DSH_ECS_META__ %s\n" "$n"; tail -c +1 … | head -c 262144' --timeout 60 --output json</td>
+      <td class="out">text · next_offset（字节游标）· total_bytes · eof · exit_code</td></tr>
+
+    <tr><td class="tool">ecs_upload</td>
+      <td class="in">{ local_file: "dist/app.jar",<br>remote_path: "/opt/app/" }</td>
+      <td class="cmd">workbench upload dist/app.jar /opt/app/app.jar --instance-id i-… --output json<br><em>随后远端校验</em>：sha256sum '/opt/app/app.jar'</td>
+      <td class="out">verification: ok|mismatch · attempts（瞬时网络重试）</td></tr>
+
+    <tr><td class="tool">ecs_upload<span class="badge">目录</span></td>
+      <td class="in">{ local_dir: "dist",<br>remote_path: "/opt/app" }</td>
+      <td class="cmd"><em>本机</em> tar -czf &lt;work&gt;/.dsh-ecs-upload-x.tar.gz -C &lt;parent&gt; dist<br><em>上传归档 → 远端</em> mkdir -p '/opt/app'; tar -tzf …; tar -xzf … --strip-components=1</td>
+      <td class="out">entries · extracted · 校验失败<b>不解包</b>（坏包不落地）</td></tr>
+
+    <tr><td class="tool">ecs_download</td>
+      <td class="in">{ remote_path: "/var/log/app.log",<br>local_path: "./app.log" }</td>
+      <td class="cmd">workbench download /var/log/app.log ./app.log --instance-id i-… --output json</td>
+      <td class="out">exit_code · message · stdout_spill_path</td></tr>
+
+    <tr><td class="tool">ecs_diagnose</td>
+      <td class="in">{ instance_id,<br>sections: ["disk","mem"] }</td>
+      <td class="cmd"><em>一条</em> workbench exec --command '&lt;生成的只读体检脚本&gt;' --timeout 120</td>
+      <td class="out">host / load / mem / disk / services / processes / ports 七段</td></tr>
+
+    <tr><td class="tool">ecs_deploy</td>
+      <td class="in">{ instance_id,<br>steps: […] / runbook: "release" }</td>
+      <td class="cmd">upload → sha256sum → docker compose restart … → curl -fsS http://127.0.0.1/health<br><em>dry_run: true 只回计划（零命令、零审批）</em></td>
+      <td class="out">stages[] · aborted · replay（逐步重跑建议）· skipped</td></tr>
+
+    <tr><td class="tool">ecs_runbook</td>
+      <td class="in">{ action: "validate",<br>runbook: "release" }</td>
+      <td class="cmd"><em>零远程调用</em> —— 只读本地 .dsh/workbench-ecs/runbooks/*.json<br>（list / validate / plan）</td>
+      <td class="out">issues[]（error/warn 逐条）· plan[] · replay</td></tr>
+
+    <tr><td class="tool">ecs_snapshot</td>
+      <td class="in">{ action: "create",<br>name: "pre-abc1234" }</td>
+      <td class="cmd"><em>一条只读采集</em>：host + docker images/ps + ss + 指定路径的 sha256/stat<br>清单写入 .dsh/workbench-ecs/snapshots/pre-abc1234.json</td>
+      <td class="out">diff → clean/changed/added/removed + 首个差异行</td></tr>
+
+    <tr><td class="tool">ecs_session</td>
+      <td class="in">{ action: "list" }</td>
+      <td class="cmd">workbench session list --output json　/　workbench session close &lt;id&gt;</td>
+      <td class="out">sessions[]（排障时确认是否有残留会话）</td></tr>
+  </table>
+
+  <div class="note" style="margin-top:18px">说明：命令为插件实际构造的 argv（随机 id / 临时文件名已省略为 … 与 x）；argv 直投不套本地 shell，路径统一走 shellQuote；ecs_exec(命令/脚本) 与 ecs_upload(单文件/目录) 各展示两种用法，故共 13 行。</div>
+  <div class="guard">
+    <span class="chip"><b>破坏性命令</b> → Harness 审批（无审批/never 一律拒绝）</span>
+    <span class="chip"><b>read_only</b> → 写操作进远端前拒绝，逐条列命中位置</span>
+    <span class="chip"><b>本机路径</b> → 会话工作区内放行，越界走审批；面板越界直接拒</span>
+    <span class="chip"><b>实例锁</b> → 同实例串行，跨实例并行</span>
+    <span class="chip"><b>sha256</b> → 上传默认校验</span>
+    <span class="chip"><b>超时</b> → 统一上限 3600s；超时结算成 exit 124</span>
+  </div>
+</div></body></html>

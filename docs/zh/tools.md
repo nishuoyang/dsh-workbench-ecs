@@ -116,11 +116,11 @@ CLI 对应: `workbench exec --instance-id <id> --command <cmd> [--timeout <s>] -
 v0.7.0 起, **`ecs_exec` / `ecs_diagnose` / `ecs_log` / `ecs_deploy`(含 `steps` 编排)/ 设置页 RPC 一律把 `timed_out` 结算为 `exit_code 124` + `timed_out: true`**, 结果里还带 `duration` 与超时原因; 超时提示会直接给出下一步:
 
 - 长任务改用 `detach: true`(远端 `nohup` + 日志文件, 再用 `ecs_log` 按**字节游标**续读);
-- 或调大 `timeout`(单步上限 3600s; 超出截断)。
+- 或调大 `timeout`(上限 3600s; v0.10.0+ 起**所有**触达远端的 `timeout` 都由 `resolveTimeout` 统一截断, 此前只有 `steps` 引擎生效)。
 
 编排里超时的步骤会**明确 FAIL**(不再可能被当成成功), 见下文 `ecs_deploy`。
 
-**什么时候用 `script`**: 命令里出现任何嵌套引号就一律用它。典型对比 ——
+**什么时候用 `script`**: 命令里出现任何嵌套引号就一律用它(v0.10.0+ 起: 内联投递的"写 base64 + 解码"已合并为**一条** CLI 命令, 单条 argv 预算从 16KB 提到 24KB —— 1KB 脚本 2 次往返、100KB 脚本 7 次, 此前分别是 3 次与 20 次)。典型对比 ——
 
 ```text
 # 容易碎(要穿透远端 sh -c + docker exec + node -e 三层引号)

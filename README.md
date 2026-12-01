@@ -2,7 +2,7 @@
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/nishuoyang/dsh-workbench-ecs)
 
-> v0.9.2 · MIT License
+> v0.10.0 · MIT License
 
 中文 | [English](README.en.md)
 
@@ -84,6 +84,19 @@ ecs_exec { instance_id: "i-xxx", command: "df -h" }
 | `ecs_runbook` | 工作区跑书的只读清点与静态校验（`validate` / `plan`） | v0.6.3+ |
 | `ecs_snapshot` | 发布快照：`create` / `list` / `diff` / `against` | v0.8.0+ |
 | `ecs_session` | 伪会话管理（列出 / 重置） | v0.5.0+ |
+
+
+### 命令长什么样
+
+11 个工具 / 13 种主要用法：左边是你给 Agent 的参数，中间是插件**实际下发**给 `workbench` CLI 的命令，右边是返回要点。
+
+![工具命令对照：11 个工具 / 13 种主要用法](https://raw.githubusercontent.com/nishuoyang/dsh-workbench-ecs/main/docs/images/tool-commands.png)
+
+一次「502 排障 → 发布预演」在会话里长这样（只读护栏、脚本直送、字节游标续读、`dry_run` 预演、零远程校验）：
+
+![会话效果：从排障到发布预演的卡片流](https://raw.githubusercontent.com/nishuoyang/dsh-workbench-ecs/main/docs/images/session-flow.png)
+
+> 两张图由仓库内的 HTML 渲染（`docs/internal/assets/*.html`），命令取自插件真实构造 argv 的代码路径；随机实例 ID 与临时文件名已省略。
 
 ## 文档
 

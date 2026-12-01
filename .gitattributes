@@ -1,0 +1,9 @@
+# 行尾策略(v0.9.4/P3-3): 仓库内一律 LF。
+# 起因: lib/tools/{ecs-deploy,ecs-download,ecs-list,ecs-session}.js 曾以 CRLF 落盘,
+# 导致 ① 多行编辑工具匹配失败(EDIT_CONFLICT) ② git diff 出现整文件"幽灵改动"
+# ③ 动态挂载 body(由 lib 拼装)跟着混入 CRLF。
+* text=auto eol=lf
+# Windows 优先的脚本保持 CRLF, 否则 PowerShell 5.1/cp936 下换行会被读成行尾空格
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

@@ -116,7 +116,7 @@ The plugin used to treat the JSON's `exit_code` as authoritative (a rule that is
 From v0.7.0 on, **`ecs_exec` / `ecs_diagnose` / `ecs_log` / `ecs_deploy` (including `steps` orchestration) / the settings-panel RPC all settle `timed_out` as `exit_code 124` + `timed_out: true`**, carrying `duration` and the timeout reason; the timeout message also states the next step:
 
 - move long work to `detach: true` (remote `nohup` + a log file, then read it with `ecs_log` by **byte cursor**);
-- or raise `timeout` (per-step cap 3600s; larger values are clamped).
+- or raise `timeout` (cap 3600s; since v0.10.0 `resolveTimeout` clamps **every** remote timeout in one place — previously only the `steps` engine did).
 
 In an orchestration a timed-out step **fails loudly** (it can no longer be mistaken for success) — see `ecs_deploy` below.
 

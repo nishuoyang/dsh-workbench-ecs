@@ -2,7 +2,7 @@
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/nishuoyang/dsh-workbench-ecs)
 
-> v0.9.2 · MIT License
+> v0.10.0 · MIT License
 
 [中文](README.md) | English
 
@@ -84,6 +84,19 @@ ecs_exec { instance_id: "i-xxx", command: "df -h" }
 | `ecs_runbook` | Read-only inventory and static checks for workspace runbooks (`validate` / `plan`) | v0.6.3+ |
 | `ecs_snapshot` | Release snapshots: `create` / `list` / `diff` / `against` | v0.8.0+ |
 | `ecs_session` | Pseudo-session management (list / reset) | v0.5.0+ |
+
+
+### What the commands look like
+
+11 tools, 13 primary usage shapes: what you hand the Agent on the left, the exact command the plugin hands to the `workbench` CLI in the middle, and the interesting result fields on the right.
+
+![Command reference: 11 tools, 13 primary usages](https://raw.githubusercontent.com/nishuoyang/dsh-workbench-ecs/main/docs/images/tool-commands.png)
+
+A "502 triage -> deploy dry-run" session looks like this (read-only guard, script delivery, byte-cursor log follow, `dry_run` preview, zero-remote runbook check):
+
+![Session flow: from triage to deploy preview](https://raw.githubusercontent.com/nishuoyang/dsh-workbench-ecs/main/docs/images/session-flow.png)
+
+> Both images are rendered from HTML in this repo (`docs/internal/assets/*.html`); the commands come from the code paths that actually build the argv. Random instance IDs and temp filenames are elided.
 
 ## Documentation
 

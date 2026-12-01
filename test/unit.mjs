@@ -13,15 +13,17 @@ import { tmpdir } from 'node:os'
 import { join, isAbsolute, normalize } from 'node:path'
 
 import {
-  base64Encode, utf8ByteLength, cleanOutput, shellQuote, baseName, remoteJoin,
-  checkWriteCommand, guardReadOnly, resolveTimeout, buildScriptDelivery,
-  localSha256, remoteSha256, SCRIPT_INLINE_LIMIT_BYTES, resolveWorkspaceRoot, sessionOf,
+  base64Encode, utf8ByteLength, utf8Bytes, cleanOutput, shellQuote, baseName, remoteJoin,
+  checkWriteCommand, guardReadOnly, resolveTimeout, buildScriptDelivery, resolveWorkbenchCli,
+  localSha256, remoteSha256, SCRIPT_INLINE_LIMIT_BYTES, SCRIPT_CHUNK_BYTES, TIMEOUT_MAX_SECONDS,
+  resolveWorkspaceRoot, sessionOf,
   buildLogReadCommand, parseLogRead, buildDetachLaunch, parseDetachPid, hasLocalTimer, delay,
   splitLocalPath, buildTarCreateArgv, buildArchiveExtractScript, parseArchiveEntries,
   runWithConcurrency,
   scanWriteCommands, inspectReadOnly, guardDestructiveCommand, remoteResultOf, timeoutAdvice,
   classifyTransientFailure, withRetry, resolveRetryOptions, looseOutcomeOf, uploadFailureAdvice,
   REMOTE_TIMEOUT_EXIT_CODE,
+  normalizeLocalPath, joinLocalPath, isInsideLocalRoot, isAbsoluteLocalPath, guardLocalPath,
 } from '../lib/common.js'
 import {
   ECS_PUBLIC_REGIONS, parseRegionSpec, matchInstanceKeyword, buildListEcsArgv, listInstancesInRegion, searchInstances,
@@ -32,6 +34,7 @@ import {
 import { buildDiagnoseScript, resolveDiagnoseSections, DIAGNOSE_SECTIONS, ecsDiagnoseDefinition } from '../lib/tools/ecs-diagnose.js'
 import { buildSessionScript, extractSessionCwd, ecsExecDefinition } from '../lib/tools/ecs-exec.js'
 import { ecsUploadDefinition } from '../lib/tools/ecs-upload.js'
+import { ecsDownloadDefinition } from '../lib/tools/ecs-download.js'
 import { ecsListDefinition } from '../lib/tools/ecs-list.js'
 import { ecsFindDefinition } from '../lib/tools/ecs-find.js'
 import { ecsLogDefinition, buildMultiLogReadCommand, splitLogSegments, resolveLogPaths, resolveAfter } from '../lib/tools/ecs-log.js'
@@ -71,6 +74,19 @@ async function runAsync(name, fn) {
     failed += 1
     console.log('  ✘ ' + name + ' — ' + (err && err.message ? err.message : String(err)))
   }
+}
+
+// ---- 本机路径审批替身(v0.10.0 / P1-3) ----
+// 越界路径在真实环境会弹确认; 测试里固定结论, 便于分别钉住 allowed / rejected / never。
+function approvalCtx(base, outcome = 'allowed-once', policy = 'ask') {
+  const approval = {
+    effectivePolicy() { return policy },
+    async request() { return outcome },
+  }
+  return { get: (n) => (n === 'approval' ? approval : base.get(n)) }
+}
+function execWithApproval(name = 'ecs_upload') {
+  return { signal: { aborted: false }, name, agent: { session: { header: {} } }, callId: 'call-test' }
 }
 
 console.log('== unit: 纯逻辑回归 ==')
@@ -199,31 +215,37 @@ run('shellQuote/baseName/remoteJoin', () => {
 })
 
 // ---- S1: 脚本投递形状 ----
-run('buildScriptDelivery: 小脚本内联投递', () => {
+run('buildScriptDelivery: 小脚本内联投递(写+解码合并为一次 CLI)', () => {
   const d = buildScriptDelivery('echo "hi" && echo 中文', { shell: 'bash' })
   assert.equal(d.inline, true)
   assert.equal(d.expected_bytes, utf8ByteLength('echo "hi" && echo 中文'))
-  assert.equal(d.commands.length, 3, '应为 [写 b64, 解码, 执行]')
+  // v0.10.0(性能): 投递前置段合并成一条命令 —— 小脚本 2 次 CLI 往返变 1 次
+  assert.equal(d.commands.length, 2, '应为 [写 b64 + 解码, 执行]')
+  assert.equal(d.chunks, 1, '内联只有一个"写"命令')
   assert.ok(d.commands[0].includes("printf '%s'"), '首条命令应为 base64 写入')
-  assert.ok(d.commands[1].includes('base64 -d'), '第二条应为解码落盘')
-  assert.ok(d.commands[2].includes('bash ' + d.script_path), '末条应执行脚本')
-  assert.ok(d.commands[2].includes('exit $rc'), '末条应透传退出码')
+  assert.ok(d.commands[0].includes('base64 -d'), '同一命令内完成解码落盘')
+  assert.ok(d.commands[0].includes('&&'), '写入与解码必须短路串联')
+  assert.ok(d.commands[1].includes('bash ' + d.script_path), '末条应执行脚本')
+  assert.ok(d.commands[1].includes('exit $rc'), '末条应透传退出码')
   // 脚本正文不得出现在任何一条命令里(零转义的判据)
   assert.ok(!d.commands.join('\n').includes('echo 中文'), '脚本正文不应以明文出现在命令中')
 })
 
 run('buildScriptDelivery: 大脚本分片投递且每片 argv 受限', () => {
-  const big = 'echo 中文\n'.repeat(4000) // ~ 4000 * 14 字节 ≈ 54KB > 16KB 阈值
+  const big = 'echo 中文\n'.repeat(4000) // ≈ 48KB 脚本 > 24KB 内联阈值
   const d = buildScriptDelivery(big, { id: 'fixedid' })
   assert.equal(d.inline, false, '应走分片路径')
   assert.ok(d.base64_bytes > SCRIPT_INLINE_LIMIT_BYTES)
   assert.equal(d.commands.length, d.chunks + 1, '前置分片数应等于 chunks')
-  assert.ok(d.chunks >= 5, '分片数应 > 5, 实际 ' + d.chunks)
+  // v0.10.0(性能): 分片数 = CLI 往返次数, 必须刚好覆盖 base64 且不超出 24KB 预算
+  assert.equal(d.chunks, Math.ceil(d.base64_bytes / SCRIPT_CHUNK_BYTES), '分片数应与 24KB 预算一致')
   for (const cmd of d.commands) {
     const b64Part = cmd.includes("printf '%s'") ? cmd.replace(/^.*printf '%s' /, '').replace(/ >>? .*$/, '').replace(/^'|'$/g, '') : ''
-    assert.ok(b64Part.length <= 8192, '单片 base64 不应超过 8KB, 实际 ' + b64Part.length)
+    assert.ok(b64Part.length <= SCRIPT_CHUNK_BYTES, '单片 base64 不应超过 ' + SCRIPT_CHUNK_BYTES + ', 实际 ' + b64Part.length)
   }
-  assert.ok(d.commands[0].startsWith(': > '), '分片模式应先清空文件')
+  assert.ok(/^printf '%s' /.test(d.commands[0]), '首个分片自己承担截断写: ' + d.commands[0].slice(0, 40))
+  assert.ok(!d.commands[0].includes(': > ') && !d.commands[0].startsWith(': >'), '不应再多一次"清空文件"的 CLI 往返')
+  assert.ok(d.commands[d.commands.length - 2].includes('base64 -d'), '最后一个分片后接解码(不额外多一次往返)')
   assert.ok(d.commands[d.commands.length - 1].includes('wc -c'), '末条应含字节数校验')
 })
 
@@ -547,11 +569,11 @@ await runAsync('ecs_upload 目录模式: sha256 不一致时中止解包, 不下
     },
   }
 
-  const ctx2 = { get: (n) => (n === 'subprocess' ? hybrid : undefined) }
+  const ctx2 = approvalCtx({ get: (n) => (n === 'subprocess' ? hybrid : undefined) })
   const def = ecsUploadDefinition(ctx2)
   const value = await def.execute(
     { local_dir: join(dirRoot, 'src'), remote_path: '/opt/app', instance_id: 'i-x', force: true, verify_sha256: true },
-    { signal: { aborted: false } },
+    execWithApproval(),
   )
   assert.equal(value.verification, 'mismatch', '本地/远端摘要不同应判为 mismatch')
   assert.equal(value.aborted, true, '摘要不一致必须中止')
@@ -704,8 +726,9 @@ function deployStub(overrides = {}) {
   return { calls, subprocess }
 }
 
-function deployDefWith(stub) {
-  return ecsDeployDefinition({ get: (n) => (n === 'subprocess' ? stub.subprocess : undefined) })
+function deployDefWith(stub, opts = {}) {
+  const base = { get: (n) => (n === 'subprocess' ? stub.subprocess : undefined) }
+  return ecsDeployDefinition(opts.approval === true ? approvalCtx(base) : base)
 }
 const stubExec = () => ({ signal: { aborted: false } })
 
@@ -857,14 +880,14 @@ await runAsync('ecs_deploy steps: 上传步骤 sha256 不一致时中止编排',
       ? JSON.stringify({ instance_id: 'i-x', exit_code: 0, output: 'f'.repeat(64) + '  /opt/dist.tgz\n', stderr: '' })
       : undefined),
   })
-  const def = deployDefWith(stub)
+  const def = deployDefWith(stub, { approval: true })
   const value = await def.execute({
     instance_id: 'i-x',
     steps: [
       { kind: 'upload', local_file: hashFile, remote_path: '/opt/dist.bin', force: true },
       { kind: 'exec', command: 'docker compose restart nailong-server' },
     ],
-  }, stubExec())
+  }, execWithApproval('ecs_deploy'))
   assert.equal(value.aborted, true, 'sha256 不一致必须中止编排')
   assert.match(String(value.abort_reason), /sha256 不一致/)
   assert.equal(value.stages[0].ok, false)
@@ -1886,10 +1909,10 @@ await runAsync('R1: ecs_upload 首次 OSS 抖动 → 自动重试并成功(attem
       }
     },
   }
-  const def = ecsUploadDefinition({ get: (n) => (n === 'subprocess' ? stub : undefined) })
+  const def = ecsUploadDefinition(approvalCtx({ get: (n) => (n === 'subprocess' ? stub : undefined) }))
   const value = await def.execute(
     { local_file: hashFile, remote_path: '/tmp/x', instance_id: 'i-x', retries: 2, retry_delay: 0 },
-    { signal: { aborted: false } },
+    execWithApproval(),
   )
   assert.equal(uploadCalls, 2, '应重试一次后成功')
   assert.equal(value.attempts, 2)
@@ -1923,10 +1946,10 @@ await runAsync('R1: 语义类失败(远端已存在)不重试, 报错点明归�
       }
     },
   }
-  const def = ecsUploadDefinition({ get: (n) => (n === 'subprocess' ? stub : undefined) })
+  const def = ecsUploadDefinition(approvalCtx({ get: (n) => (n === 'subprocess' ? stub : undefined) }))
   let err
   try {
-    await def.execute({ local_file: hashFile, remote_path: '/tmp/x', instance_id: 'i-x' }, { signal: { aborted: false } })
+    await def.execute({ local_file: hashFile, remote_path: '/tmp/x', instance_id: 'i-x' }, execWithApproval())
   } catch (e) {
     err = e
   }
@@ -1967,10 +1990,10 @@ await runAsync('S1: ecs_upload 显式 verify_sha256:false 时不校验', async (
       }
     },
   }
-  const def = ecsUploadDefinition({ get: (n) => (n === 'subprocess' ? stub : undefined) })
+  const def = ecsUploadDefinition(approvalCtx({ get: (n) => (n === 'subprocess' ? stub : undefined) }))
   const value = await def.execute(
     { local_file: hashFile, remote_path: '/tmp/x', instance_id: 'i-x', verify_sha256: false },
-    { signal: { aborted: false } },
+    execWithApproval(),
   )
   assert.equal(value.verification, undefined, '显式关闭时不应有校验结论')
   assert.equal(value.verify_sha256, undefined)
@@ -2738,6 +2761,305 @@ await runAsync('N1: profile 提供采集内容; profile 不存在时列出可用
   )
 })
 
+
+// ============================================================================
+// v0.10.0 审查回归: 安全(注入/跨站) + 性能(缓存/往返次数) + 一致性(超时上限)
+// ============================================================================
 console.log('')
+console.log('== v0.10.0 审查回归 ==')
+
+run('utf8ByteLength: 与 Buffer.byteLength 逐字节等价(含代理对/孤立代理项)', () => {
+  const samples = ['', 'a', '中文', '🚀🎯', 'a'.repeat(1000), '中'.repeat(500),
+    '\ud800', 'x\ud800y', '\udc00\ud800', '混合🚀中文\u0000\u007f', '\ud83d', '\ude80\ud83d']
+  for (const s of samples) {
+    assert.equal(utf8ByteLength(s), Buffer.byteLength(s, 'utf8'), '与 Buffer 不一致: ' + JSON.stringify(s))
+    assert.equal(utf8ByteLength(s), utf8Bytes(s).length, '与 utf8Bytes 不一致: ' + JSON.stringify(s))
+  }
+  for (let i = 0; i < 200; i++) {
+    const s = Array.from({ length: 24 }, () => String.fromCharCode(Math.floor(Math.random() * 0xffff))).join('')
+    assert.equal(utf8ByteLength(s), Buffer.byteLength(s, 'utf8'))
+  }
+})
+
+run('resolveTimeout: "上限 3600s" 现在在公共入口真的生效', () => {
+  assert.equal(TIMEOUT_MAX_SECONDS, 3600)
+  assert.equal(resolveTimeout(60, 120), 60)
+  assert.equal(resolveTimeout(3600, 180), 3600, '等于上限应原样保留')
+  assert.equal(resolveTimeout(999999, 180), 3600, '超大值必须截断到上限')
+  assert.equal(resolveTimeout(0, 180), 180)
+  assert.equal(resolveTimeout(-5, 180), 180)
+  assert.equal(resolveTimeout(Number.NaN, 180), 180)
+  assert.equal(resolveTimeout('120', 180), 180, '字符串不是合法入参')
+})
+
+await runAsync('resolveWorkbenchCli: 同一 subprocess 只探测一次, 失败不入缓存', async () => {
+  let calls = 0
+  const sub = { async resolveExecutable() { calls += 1; return '/opt/workbench' } }
+  const both = await Promise.all([resolveWorkbenchCli(sub), resolveWorkbenchCli(sub)])
+  assert.deepEqual(both, ['/opt/workbench', '/opt/workbench'])
+  assert.equal(calls, 1, '并发两次只应探测一次, 实际 ' + calls)
+  assert.equal(await resolveWorkbenchCli(sub), '/opt/workbench')
+  assert.equal(calls, 1, '后续调用应命中缓存')
+  let fail = true
+  const flaky = { async resolveExecutable() { if (fail) throw new Error('not found'); return '/x/workbench' } }
+  await assert.rejects(() => resolveWorkbenchCli(flaky), /workbench CLI 不可用/)
+  fail = false
+  assert.equal(await resolveWorkbenchCli(flaky), '/x/workbench', '探测失败后必须能重新探测(装完 CLI 即可重试)')
+})
+
+run('buildSessionScript: cwd 提示文案必须整体引用(远端命令注入回归)', () => {
+  const evil = '/tmp/x"; touch /tmp/PWNED; echo "'
+  const built = buildSessionScript('uptime', { cwd: evil, env: {} }, [])
+  const first = built.script.split('\n')[0]
+  const expected = 'cd ' + shellQuote(evil) + ' 2>/dev/null || { echo ' +
+    shellQuote('dsh-ecs: 会话工作目录不可用: ' + evil) + ' >&2; }'
+  assert.equal(first, expected, 'cwd 必须以单引号整体引用, 不能落进双引号字符串')
+  assert.ok(!first.includes('" >&2; }'), '旧写法(双引号里直接插 cwd)必须消失: ' + first)
+  // 单引号必须成对: 引号失衡就等于把后面的文本暴露给 shell
+  assert.equal((first.match(/'/g) || []).length % 2, 0, '引号必须成对: ' + first)
+})
+
+await runAsync('ecs_exec script: 投递与执行同处一个实例锁临界区(不被同实例调用插队)', async () => {
+  const log = []
+  const stub = {
+    async resolveExecutable() { return 'workbench' },
+    spawn(spec) {
+      const i = spec.argv.indexOf('--command')
+      log.push(String(spec.argv[i + 1]))
+      const body = JSON.stringify({ instance_id: 'i-atomic', exit_code: 0, output: 'ok', stderr: '' })
+      return {
+        pid: 1,
+        collected: {
+          stdout: { readFrom: () => ({ text: body, nextOffset: body.length, lossy: false }) },
+          stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        },
+        done: new Promise((resolve) => setTimeout(() => resolve({ exitCode: 0, signal: null }), 3)),
+        terminate() {},
+        async waitForExit() { return true },
+      }
+    },
+  }
+  const def = ecsExecDefinition({ get: (n) => (n === 'subprocess' ? stub : undefined) })
+  const exec = { name: 'ecs_exec', signal: new AbortController().signal }
+  const scriptA = '#A\necho A'
+  const scriptB = '#B\necho B'
+  const b64A = base64Encode(scriptA)
+  const b64B = base64Encode(scriptB)
+  await Promise.all([
+    def.execute({ instance_id: 'i-atomic', script: scriptA }, exec),
+    def.execute({ instance_id: 'i-atomic', script: scriptB }, exec),
+  ])
+  assert.equal(log.length, 4, '两次脚本调用应各发 2 次 CLI(投递 + 执行), 实际 ' + log.length)
+  const tags = log.map((cmd) => (cmd.includes(b64A) ? 'A' : (cmd.includes(b64B) ? 'B' : '?')))
+  assert.deepEqual(tags.filter((t) => t !== '?'), ['A', 'B'], '两次投递都应可归属: ' + JSON.stringify(tags))
+  // 关键不变量: 同一次调用的"投递 + 执行"必须相邻(中间只能夹同一次调用的执行命令)
+  const gap = Math.abs(tags.indexOf('A') - tags.indexOf('B'))
+  assert.equal(gap, 2, '投递与执行的临界区被插队了(投递间距 ' + gap + '): ' + JSON.stringify(tags))
+})
+
+await runAsync('ecs_exec batch: 失败项不再伪造 exit_code: 0', async () => {
+  const stub = { async resolveExecutable() { throw new Error('cli missing') } }
+  const def = ecsExecDefinition({ get: (n) => (n === 'subprocess' ? stub : undefined) })
+  const exec = { name: 'ecs_exec', signal: new AbortController().signal }
+  const value = await def.execute({ instance_ids: ['i-1', 'i-2'], command: 'uptime' }, exec)
+  assert.equal(value.failed_count, 2)
+  for (const item of value.batch) {
+    assert.equal(item.is_error, true)
+    assert.ok(!Object.prototype.hasOwnProperty.call(item, 'exit_code'),
+      '失败项不应带 exit_code(没有远端退出码就是没有): ' + JSON.stringify(item))
+  }
+})
+
+console.log('')
+console.log('')
+console.log('== v0.10.0 本机路径边界(P1-3) ==')
+
+run('路径归一: 词法消解 . / .. / 盘符 / UNC(不触碰文件系统)', () => {
+  assert.equal(normalizeLocalPath('a/./b/../c'), 'a/c')
+  assert.equal(normalizeLocalPath('/a/../../b'), '/b', '已到根不得继续上溯')
+  assert.equal(normalizeLocalPath('C:\\x\\..\\y'), 'C:/y')
+  assert.equal(normalizeLocalPath('//host/share/a/../b'), '//host/share/b')
+  assert.equal(normalizeLocalPath(''), '')
+  assert.equal(normalizeLocalPath('.'), '.')
+  assert.equal(joinLocalPath('/ws', 'a/../b'), '/ws/b')
+  assert.equal(joinLocalPath('/ws', '/etc/passwd'), '/etc/passwd', '绝对路径不得被拼到根下')
+  assert.equal(isAbsoluteLocalPath('/a'), true)
+  assert.equal(isAbsoluteLocalPath('C:/a'), true)
+  assert.equal(isAbsoluteLocalPath('a/b'), false)
+  assert.equal(isAbsoluteLocalPath('C:a'), false, '盘符相对路径不算绝对')
+})
+
+run('路径归属: 前缀陷阱与根目录特例', () => {
+  assert.equal(isInsideLocalRoot('/ws', '/ws/a'), true)
+  assert.equal(isInsideLocalRoot('/ws', '/ws'), true)
+  assert.equal(isInsideLocalRoot('/ws', '/ws-evil/a'), false, '"同前缀"不得被当成子目录')
+  assert.equal(isInsideLocalRoot('/ws', '/other'), false)
+  assert.equal(isInsideLocalRoot('/', '/a'), true, '根目录下一切都是子路径')
+  assert.equal(isInsideLocalRoot('/ws', ''), false)
+})
+
+await runAsync('guardLocalPath: 工作区内零审批放行, 区外一律 fail closed', async () => {
+  const noApproval = { get: () => undefined }
+  const inside = await guardLocalPath(noApproval, { signal: { aborted: false } }, 'a.txt')
+  assert.equal(inside.inside, true)
+  assert.equal(inside.path, 'a.txt', '入参必须原样返回, 不改写 CLI 语义')
+  // 区外 + 无审批服务: 直接拒绝(不会走到 CLI)
+  await assert.rejects(
+    () => guardLocalPath(noApproval, { signal: { aborted: false } }, '/etc/hosts'),
+    /本机路径越界[\s\S]*未挂载审批服务/,
+  )
+  // ~ 一律按区外: 不能假设 CLI 不展开波浪号
+  await assert.rejects(
+    () => guardLocalPath(noApproval, { signal: { aborted: false } }, '~/.workbench/config.json'),
+    /家目录/,
+  )
+})
+
+await runAsync('guardLocalPath: 审批四种结论各自的文案(与破坏性命令同形)', async () => {
+  const base = { get: () => undefined }
+  const allowed = await guardLocalPath(approvalCtx(base, 'allowed-once'), execWithApproval(), '/etc/hosts')
+  assert.equal(allowed.inside, false)
+  assert.equal(allowed.approved, true)
+  assert.equal(allowed.path, '/etc/hosts')
+  await assert.rejects(
+    () => guardLocalPath(approvalCtx(base, 'allowed-once', 'never'), execWithApproval(), '/etc/hosts'),
+    /审批策略为 never/,
+  )
+  await assert.rejects(
+    () => guardLocalPath(approvalCtx(base, 'rejected'), execWithApproval(), '/etc/hosts'),
+    /用户在审批中拒绝了该路径/,
+  )
+  await assert.rejects(
+    () => guardLocalPath(approvalCtx(base, 'unavailable'), execWithApproval(), '/etc/hosts'),
+    /无审批应答者/,
+  )
+  // 有审批服务但缺 agent/callId(如设置面板): 同样 fail closed
+  await assert.rejects(
+    () => guardLocalPath(approvalCtx(base), { signal: { aborted: false } }, '/etc/hosts'),
+    /缺少审批上下文/,
+  )
+})
+
+await runAsync('P1-3: ecs_upload 拒绝把本机凭据推到实例上(越界路径默认不可读)', async () => {
+  const def = ecsUploadDefinition({ get: () => undefined })
+  let err
+  try {
+    await def.execute({ local_file: '~/.workbench/config.json', remote_path: '/tmp/c.json', instance_id: 'i-x' },
+      { signal: { aborted: false } })
+  } catch (e) {
+    err = e
+  }
+  assert.ok(err !== undefined, '必须拒绝: 这是凭据外带的最小可行路径')
+  const text = String(err.message)
+  assert.match(text, /本机路径越界/)
+  assert.match(text, /工作区/)
+  assert.match(text, /下一步/)
+})
+
+await runAsync('P1-3: ecs_download 拒绝写到工作区之外的本机路径', async () => {
+  const def = ecsDownloadDefinition({ get: () => undefined })
+  let err
+  try {
+    await def.execute({ remote_path: '/etc/hostname', local_path: '/etc/hosts', instance_id: 'i-x' },
+      { signal: { aborted: false } })
+  } catch (e) {
+    err = e
+  }
+  assert.ok(err !== undefined, '必须拒绝')
+  assert.match(String(err.message), /本机路径越界/)
+})
+
+await runAsync('P1-3 增强: 工作区内软链接指向区外 —— 词法放行, 真实路径拦截', async () => {
+  const ROOT = '/ws-symlink'
+  const stub = {
+    async resolveExecutable(name) { return name === 'realpath' ? 'realpath' : undefined },
+    spawn(spec) {
+      const target = String(spec.argv[spec.argv.length - 1])
+      const out = target === ROOT ? ROOT + '\n' : '/outside/secret\n'
+      return {
+        pid: 1,
+        collected: {
+          stdout: { readFrom: () => ({ text: out, nextOffset: out.length, lossy: false }) },
+          stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        },
+        done: Promise.resolve({ exitCode: 0, signal: null }),
+        terminate() {},
+        async waitForExit() { return true },
+      }
+    },
+  }
+  const ctx = { get: (n) => (n === 'subprocess' ? stub : undefined) }
+  let err
+  try {
+    await guardLocalPath(ctx, { signal: { aborted: false } }, 'link/x', { workspaceRoot: ROOT })
+  } catch (e) {
+    err = e
+  }
+  assert.ok(err !== undefined, '软链接指向区外必须拒绝(词法看不到, 真实路径能)')
+  assert.match(String(err.message), /本机路径越界/)
+
+  // 对照: 真实路径也在区内 → 放行, 且 realpath_checked 为 true(可审计)
+  const ROOT2 = '/ws-symlink-ok'
+  const stub2 = {
+    async resolveExecutable(name) { return name === 'realpath' ? 'realpath' : undefined },
+    spawn(spec) {
+      const target = String(spec.argv[spec.argv.length - 1])
+      const out = (target === ROOT2 ? ROOT2 : ROOT2 + '/sub/x') + '\n'
+      return {
+        pid: 1,
+        collected: {
+          stdout: { readFrom: () => ({ text: out, nextOffset: out.length, lossy: false }) },
+          stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        },
+        done: Promise.resolve({ exitCode: 0, signal: null }),
+        terminate() {},
+        async waitForExit() { return true },
+      }
+    },
+  }
+  const ok = await guardLocalPath({ get: (n) => (n === 'subprocess' ? stub2 : undefined) },
+    { signal: { aborted: false } }, 'sub/x', { workspaceRoot: ROOT2 })
+  assert.equal(ok.inside, true)
+  assert.equal(ok.realpath_checked, true)
+})
+
+await runAsync('P1-3 面板: 无审批上下文的越界上传直接拒绝(deploy / runbook-run)', async () => {
+  const calls = []
+  const runCli = async (argv) => {
+    calls.push(argv)
+    return { exitCode: 0, stdout: '{"ok":true}', stderr: '' }
+  }
+  const guard = async (p) => {
+    if (String(p).startsWith('/outside')) throw new Error('本机路径越界: ' + p)
+  }
+  const core = createSettingsCore(runCli, { guardLocalPath: guard })
+  const blocked = await core.deploy({
+    instance_id: 'i-x', local_file: '/outside/app.jar', remote_path: '/opt/app.jar', command: 'true',
+  })
+  assert.equal(blocked.ok, false)
+  assert.match(String(blocked.error), /本机路径越界/)
+  assert.match(String(blocked.error), /面板无审批上下文/)
+  assert.equal(calls.length, 0, '被拒的上传不得下发任何 CLI 命令')
+
+  const rb = await createSettingsCore(runCli, {
+    guardLocalPath: guard,
+    // 面板的 buildRunbookPlan 要求存在读取能力(内联 runbook 也需要该依赖存在)
+    loadRunbook: async () => ({ text: '{"name":"p","steps":[]}', path: '/tmp/p.json' }),
+    makeStepsAdapter: () => ({ run: async () => ({ exitCode: 0, stdout: '{}', stderr: '' }) }),
+  }).runbookRun({
+    instance_id: 'i-x',
+    runbook: { name: 'p', steps: [{ kind: 'upload', local_file: '/outside/a.jar', remote_path: '/opt/a.jar' }] },
+  })
+  assert.equal(rb.ok, false, '面板 runbook 的越界上传必须拒绝')
+  assert.match(String(rb.error), /本机路径越界/)
+
+  // 工作区内路径照常放行(不引入误伤)
+  const okCore = createSettingsCore(runCli, { guardLocalPath: async () => {} })
+  const allowed = await okCore.deploy({
+    instance_id: 'i-x', local_file: 'dist/app.jar', remote_path: '/opt/app.jar', command: 'true',
+  })
+  assert.notEqual(allowed.ok, false, '工作区内路径不应被拦: ' + JSON.stringify(allowed).slice(0, 200))
+})
+
 console.log('== unit 结果: ' + passed + ' 通过, ' + failed + ' 失败 ==')
 process.exit(failed > 0 ? 1 : 0)
