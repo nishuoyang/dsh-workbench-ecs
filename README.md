@@ -1,6 +1,6 @@
 # dsh-workbench-ecs
 
-> v0.10.0 · MIT License
+> v0.11.0 · MIT License
 
 中文 | [English](README.en.md)
 
@@ -19,7 +19,7 @@
 - **发布快照**（v0.8.0+）：`ecs_snapshot` 把「动手前的回滚点 + 动手后的差异核对」做成工具 —— 只读采集写进工作区 `.dsh/workbench-ecs/snapshots/<name>.json`，可 diff、可提交、可 grep
 - **失败可归因**（v0.7.0+）：远端超时统一结算为 `exit_code: 124`（CLI 的 JSON 会谎报 0）；护栏拒绝分「无审批服务 / 策略 never / 用户拒绝 / 无应答」四种情形分别说明；上传失败指明问题在「本机 → OSS」这一段而非目标实例
 - **长任务与伪会话**（v0.5.0+）：`detach` 在远端 `nohup` 启动并立即返回 `job_id` / `log_path`，不长期占用实例；`session_id` 让 `cd`/`export` 跨调用继承
-- **可视化设置面板**：CLI 状态、实例浏览、一键诊断（磁盘·内存仪表盘）、受控发布向导、会话、操作时间线，自动适配深/浅色
+- **可视化设置面板（云控制台形态）**：面板挂载期间设置弹窗自动向右加宽（左边界不动，无折叠按钮）；实例头卡 + CPU / 内存 / 云盘 / 网络指标磁贴与曲线；标签页组织「基本信息 · 监控 · 远程命令 · 发布与跑书 · 会话 · 操作时间线」。CLI 状态、实例浏览、一键诊断（磁盘·内存仪表盘）、受控发布向导等能力全部保留，自动适配深/浅色
 
 ## 快速开始
 
@@ -57,7 +57,7 @@ dsh plugin --profile desktop add dsh-workbench-ecs
 ```bash
 # 桌面端默认 19387，dsh web 默认 3080 —— 按你实际用的那个改端口
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.9.2"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.11.0"}
 ```
 
 然后在对话里让 Agent 调用：
