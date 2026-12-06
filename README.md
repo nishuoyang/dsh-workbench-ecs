@@ -2,6 +2,14 @@
 
 > v0.11.1 · MIT License
 
+[![CI](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml/badge.svg)](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/dsh-workbench-ecs?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-workbench-ecs)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-workbench-ecs?label=downloads)](https://www.npmjs.com/package/dsh-workbench-ecs)
+[![GitHub release](https://img.shields.io/github/v/release/nishuoyang/dsh-workbench-ecs?label=release)](https://github.com/nishuoyang/dsh-workbench-ecs/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/nishuoyang/dsh-workbench-ecs)
+[![Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com)
+
 中文 | [English](README.en.md)
 
 > 阿里云 Workbench CLI 包装插件 —— 让 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 Agent 直接控制远程 ECS 实例。
