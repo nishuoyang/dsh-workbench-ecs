@@ -1,0 +1,81 @@
+name: Mirror to GitHub Packages
+
+# 让本仓库右侧 Packages 区块列出 dsh-workbench-ecs 的 npm 包。
+# npmjs 主包仍是 dsh-workbench-ecs；这里只做镜像，名字为
+# @nishuoyang/dsh-workbench-ecs（GitHub Packages 只接受 scoped 包名）。
+# GitHub Packages 的 npm 源即使包是 public，install 时也必须带 token；
+# 对外安装请继续用 npmjs: npm install dsh-workbench-ecs。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: mirror-dsh-workbench-ecs-github-packages
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GH_PACKAGE_NAME: '@nishuoyang/dsh-workbench-ecs'
+      GH_REPO_URL: https://github.com/nishuoyang/dsh-workbench-ecs
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: '@nishuoyang'
+
+      - name: 改写包名并关联仓库
+        run: |
+          set -euo pipefail
+          npm pkg set name="$GH_PACKAGE_NAME"
+          npm pkg set repository.url="$GH_REPO_URL"
+          npm pkg set homepage="$GH_REPO_URL#readme"
+          npm pkg set bugs.url="$GH_REPO_URL/issues"
+          npm pkg set publishConfig.registry=https://npm.pkg.github.com
+          node -e "const p=require('./package.json');console.log('name :',p.name);console.log('version :',p.version);console.log('repository:',p.repository.url);console.log('registry :',p.publishConfig.registry)"
+
+      - name: 预检（该版本是否已镜像过）
+        id: precheck
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if npm view "$GH_PACKAGE_NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Packages 上已有 $GH_PACKAGE_NAME@$VERSION，跳过（本流程幂等）"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "--- 将要镜像的内容 ---"
+          npm pack --dry-run
+
+      - name: npm publish 到 npm.pkg.github.com（镜像）
+        if: steps.precheck.outputs.already == 'false'
+        run: npm publish --access public
+
+      - name: 结果摘要
+        if: always()
+        run: |
+          {
+            echo "### GitHub Packages 镜像"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "| --- | --- |"
+            echo "| 名称 | \`$GH_PACKAGE_NAME\` @ \`${{ steps.precheck.outputs.version }}\` |"
+            echo "| 已存在（跳过发布） | ${{ steps.precheck.outputs.already }} |"
+            echo "| 我的包列表 | https://github.com/users/nishuoyang/packages |"
+            echo ""
+            echo "> 首次发布默认可见性是 private：若包页面显示为私有，去 Package settings 改成 public。"
+            echo "> 该源即使 public 也需要 token 才能 install —— 对外安装请用 npmjs.org。"
+          } >> "$GITHUB_STEP_SUMMARY"
