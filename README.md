@@ -1,7 +1,5 @@
 # dsh-workbench-ecs
 
-[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/nishuoyang/dsh-workbench-ecs)
-
 > v0.10.0 · MIT License
 
 中文 | [English](README.en.md)

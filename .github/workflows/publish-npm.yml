@@ -1,0 +1,115 @@
+name: Publish workbench-ecs to npm (trusted publishing)
+
+# 这是 npm 包 `workbench-ecs` 的 trusted publishing 入口。
+# 注意：本仓库自己的包是 `dsh-workbench-ecs`，不是 `workbench-ecs`；
+# 所以工作流检出 nishuoyang/workbench-ecs 的源码来发布，避免把两个包搞混。
+#
+# npmjs.com 上配置 Trusted Publisher 时填：
+#   Organization or user: nishuoyang
+#   Repository: dsh-workbench-ecs          ← 本仓库（OIDC 身份来自这里）
+#   Workflow filename: publish-npm.yml
+#   Environment: （留空）
+#
+# 发布产物、provenance 徽章会指向本仓库 dsh-workbench-ecs；
+# 包内容来自 workbench-ecs 仓库的源码，包名始终是 workbench-ecs。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 要发布的 workbench-ecs 版本（留空 = 该仓库 package.json 的版本）
+        required: false
+        type: string
+      ref:
+        description: workbench-ecs 仓库的分支或 tag（默认 main）
+        required: false
+        default: main
+        type: string
+      dry_run:
+        description: 只预检、不真的发布
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write   # 必需：换 npm 的短期发布凭据 + 生成 provenance
+
+concurrency:
+  group: publish-workbench-ecs-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workbench-ecs
+    steps:
+      - name: 检出 workbench-ecs 源码
+        uses: actions/checkout@v4
+        with:
+          repository: nishuoyang/workbench-ecs
+          ref: ${{ inputs.ref || 'main' }}
+          path: workbench-ecs
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 升级 npm（trusted publishing 需要 npm >= 11.5.1）
+        run: |
+          set -euo pipefail
+          npm install -g npm@latest
+          echo "npm $(npm --version) / node $(node --version)"
+          if [ "$(printf '%s\n' '11.5.1' "$(npm --version)" | sort -V | head -n1)" != '11.5.1' ]; then
+            echo "::error::trusted publishing 需要 npm >= 11.5.1，当前 $(npm --version)"
+            exit 1
+          fi
+
+      - name: 预检（registry / 版本一致性 / 是否已发布 / 打包内容）
+        id: precheck
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          echo "registry: $(npm config get registry)"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          WANT="${INPUT_VERSION:-$PKG_VERSION}"
+          echo "version=$WANT" >> "$GITHUB_OUTPUT"
+          if [ "$WANT" != "$PKG_VERSION" ]; then
+            echo "::error::输入版本 $WANT 与 workbench-ecs 的 package.json 版本 $PKG_VERSION 不一致"
+            exit 1
+          fi
+          if npm view "workbench-ecs@$WANT" version >/dev/null 2>&1; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::npm 上已存在 workbench-ecs@$WANT，跳过发布（本流程幂等）"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::将发布 workbench-ecs@$WANT；若首次运行报 401 / ENEEDAUTH，说明 npmjs.com 上还没把 Trusted Publisher 配到 dsh-workbench-ecs / publish-npm.yml（见本文件顶部说明）"
+          fi
+          echo "--- 将要发布的内容 ---"
+          npm pack --dry-run
+
+      - name: npm publish（OIDC 免 token · 自动 provenance）
+        if: steps.precheck.outputs.already == 'false' && inputs.dry_run != true
+        run: npm publish --access public --provenance
+
+      - name: 结果摘要
+        if: always()
+        run: |
+          {
+            echo "### workbench-ecs npm 发布（经 dsh-workbench-ecs 的 trusted publisher）"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "| --- | --- |"
+            echo "| 包 | \`workbench-ecs\` @ \`${{ steps.precheck.outputs.version }}\` |"
+            echo "| 源码 | https://github.com/nishuoyang/workbench-ecs |"
+            echo "| 发布工作流 | https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/publish-npm.yml |"
+            echo "| 已存在（跳过发布） | ${{ steps.precheck.outputs.already }} |"
+            echo "| dry run | ${{ inputs.dry_run }} |"
+            echo "| 包页面 | https://www.npmjs.com/package/workbench-ecs |"
+            echo ""
+            echo "> provenance 会指向发布方仓库 dsh-workbench-ecs；包内容来自 workbench-ecs。"
+          } >> "$GITHUB_STEP_SUMMARY"
