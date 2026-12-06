@@ -1,6 +1,6 @@
 # dsh-workbench-ecs
 
-> v0.11.0 · MIT License
+> v0.11.1 · MIT License
 
 [中文](README.md) | English
 
@@ -20,6 +20,12 @@ It drives the official Alibaba Cloud [Workbench CLI](https://help.aliyun.com/en/
 - **Failures you can attribute** (v0.7.0+): remote timeouts settle to `exit_code: 124` (the CLI's JSON claims 0); guard rejections are explained in four distinct cases (no approval service / `never` policy / user rejected / no responder); upload failures say the problem is the "machine → OSS" hop, not the target instance
 - **Long tasks and pseudo-sessions** (v0.5.0+): `detach` starts a remote `nohup` job and returns `job_id` / `log_path` immediately without holding the instance; `session_id` carries `cd`/`export` across calls
 - **Visual settings panel (cloud-console layout)**: while the panel is mounted the settings dialog widens to the right (left edge pinned, no collapse button); instance hero card plus CPU / memory / disk / network metric tiles with sparkline curves; tabs for *Basic info · Monitoring · Remote command · Deploy & runbooks · Sessions · Timeline*. CLI status, instance browser, one-click diagnostics with disk & memory gauges and the guarded deploy wizard are all kept — auto-adapts to light/dark
+
+## Settings panel preview
+
+![Workbench ECS settings panel (cloud-console layout)](docs/images/settings-panel.png)
+
+> The v0.11.0 cloud-console layout: instance hero card + CPU / memory / disk / network metric tiles + metadata strip. All six action buttons stay on one right-aligned row; sampling state is shown by a small dot so nothing shifts around.
 
 ## Quick start
 
@@ -57,7 +63,7 @@ Restart the host afterwards (the desktop app reads its profile only at process s
 ```bash
 # the desktop host uses 19387, `dsh web` uses 3080 — use whichever you run
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.11.0"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.11.1"}
 ```
 
 Then ask the agent to call:
