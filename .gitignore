@@ -1,5 +1,6 @@
 node_modules/
 .workbuddy/
+.npm-cache-tmp/
 *.tgz
 *.log
 .DS_Store
