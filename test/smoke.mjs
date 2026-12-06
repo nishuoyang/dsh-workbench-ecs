@@ -130,16 +130,20 @@ await (async () => {
   assert.ok(String(parsed.error).includes('application/json'), parsed.error)
 
   // 正向: 同源 JSON 必须放行并能走完路由(此处环境无 subprocess, 应落到 status 的降级分支)
+  // 必须真的投递一段 body: readBody 会把 data 片段拼起来再 JSON.parse,
+  // 只触发 end 会得到空字符串 -> 400 "请求体不是合法 JSON", 那是 mock 的错, 不是守卫的错。
+  const handlers = {}
   const okReq = {
     method: 'POST',
     url: '/dsh-workbench-ecs/rpc',
     headers: { host: '127.0.0.1:3080', 'content-type': 'application/json', origin: 'http://127.0.0.1:3080' },
-    on(event, handler) { if (event === 'end') this._end = handler },
+    on(event, handler) { handlers[event] = handler },
     destroy() {},
   }
   const okRes = { code: 0, body: '', writeHead(code) { this.code = code }, end(body) { this.body = String(body) } }
   const pending = routes[0].handler(okReq, okRes)
-  okReq._end()
+  handlers.data(Buffer.from(JSON.stringify({ op: 'status', args: {} })))
+  handlers.end()
   await pending
   assert.equal(okRes.code, 200, '同源 JSON 请求应被放行: ' + okRes.body)
   const okBody = JSON.parse(okRes.body)
