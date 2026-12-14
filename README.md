@@ -1,6 +1,6 @@
 # dsh-workbench-ecs
 
-> v0.11.1 · MIT License
+> v0.12.0 · MIT License
 
 [![CI](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml/badge.svg)](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/dsh-workbench-ecs?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-workbench-ecs)
@@ -20,7 +20,7 @@
 
 > 这里只列最值得先知道的几条；**完整清单**见 [完整特性清单](docs/zh/features.md)，参数级细节见 [工具参考](docs/zh/tools.md)。
 
-- **两个宿主都能跑**（v0.9.0+）：浏览器端（`dsh web`）与 DeepSeek Harness 桌面应用（`dsh-desktop-host`）—— 同一个包、同一份 `lib/client.js`，设置页与 11 个工具在两端都出现；`test/compat.mjs` 把这条锁成回归项
+- **两个宿主都能跑**（v0.9.0+）：浏览器端（`dsh web`）与 DeepSeek Harness 桌面应用（`dsh-desktop-host`）—— 同一个包、同一份 `lib/client.js`，设置页与 11 个工具在两端都出现；`engines.dsh` 与 peer 区间覆盖 DSH 0.1 / 0.2 / 0.3（含 0.3.0-rc.1+），`test/compat.mjs` 把这条锁成回归项
 - **无需公网 IP**：工具执行本机 `workbench` 命令，经阿里云 Workbench 后端连接实例；`upload` / `download` 走 OSS 中转
 - **脚本零转义投递**（v0.4.0+）：`ecs_exec { script }` 把正文 base64 投递远端落盘后执行，不经过 shell 引用层 —— 三层引号、中文、`$`、反引号、heredoc 全部零转义；超 16KB 自动分片并按字节校验
 - **受控发布**（v0.6.0+）：`ecs_deploy { steps }` 把「上传 → 执行 → 断言 → 读日志」写成一次调用；`assert` 明确报出哪条断言失败、期望什么、实际什么；`dry_run` 预演，`from_step` 断点续跑
@@ -71,7 +71,7 @@ dsh plugin --profile desktop add dsh-workbench-ecs
 ```bash
 # 桌面端默认 19387，dsh web 默认 3080 —— 按你实际用的那个改端口
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.11.1"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.12.0"}
 ```
 
 然后在对话里让 Agent 调用：
@@ -131,7 +131,7 @@ ecs_exec { instance_id: "i-xxx", command: "df -h" }
 
 | 项 | 要求 |
 |---|---|
-| Node.js | ≥ 20 |
+| Node.js | ≥ 20（DSH 0.3 自身要求 `^24.22.3 \|\| >=26.13.1`） |
 | 宿主 | `dsh web` 或 DeepSeek Harness 桌面应用，两者需**分别**安装插件 |
 | Workbench CLI | 与本插件**同一台机器**，且已配置凭据 |
 | 目标实例 | 仅 Linux（Workbench CLI 走 SSH，不支持 Windows 实例）；需有云助手 Agent |

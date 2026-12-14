@@ -1,6 +1,6 @@
 # dsh-workbench-ecs
 
-> v0.11.1 · MIT License
+> v0.12.0 · MIT License
 
 [![CI](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml/badge.svg)](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/dsh-workbench-ecs?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-workbench-ecs)
@@ -20,7 +20,7 @@ It drives the official Alibaba Cloud [Workbench CLI](https://help.aliyun.com/en/
 
 > Only the highlights here; the **complete list** is in [Complete feature list](docs/en/features.md), and parameter-level details are in the [tools reference](docs/en/tools.md).
 
-- **Runs on both surfaces** (v0.9.0+): the browser surface (`dsh web`) and the DeepSeek Harness desktop app (`dsh-desktop-host`) — one package, one `lib/client.js`; the settings tab and all 11 tools appear on both, locked in by `test/compat.mjs`
+- **Runs on both surfaces** (v0.9.0+): the browser surface (`dsh web`) and the DeepSeek Harness desktop app (`dsh-desktop-host`) — one package, one `lib/client.js`; the settings tab and all 11 tools appear on both. `engines.dsh` and the peer range cover DSH 0.1 / 0.2 / 0.3 (including 0.3.0-rc.1+), locked in by `test/compat.mjs`
 - **No public IP required**: tools run the local `workbench` command and reach instances through the Alibaba Cloud Workbench backend; `upload` / `download` relay through OSS
 - **Zero-escaping script delivery** (v0.4.0+): `ecs_exec { script }` base64-delivers the body to a remote file and executes it, never through a shell quoting layer — nested quotes, Chinese text, `$`, backticks and heredocs all work untouched; bodies over 16KB are chunked and byte-verified
 - **Guarded deployment** (v0.6.0+): `ecs_deploy { steps }` expresses "upload → run → assert → read log" as one call; `assert` states exactly which check failed, what was expected and what happened; `dry_run` previews, `from_step` resumes
@@ -71,7 +71,7 @@ Restart the host afterwards (the desktop app reads its profile only at process s
 ```bash
 # the desktop host uses 19387, `dsh web` uses 3080 — use whichever you run
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.11.1"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.12.0"}
 ```
 
 Then ask the agent to call:
@@ -131,7 +131,7 @@ A "502 triage -> deploy dry-run" session looks like this (read-only guard, scrip
 
 | Item | Requirement |
 |---|---|
-| Node.js | ≥ 20 |
+| Node.js | ≥ 20 (DSH 0.3 itself requires `^24.22.3 \|\| >=26.13.1`) |
 | Host | `dsh web` or the DeepSeek Harness desktop app — install the plugin into **each** profile separately |
 | Workbench CLI | On the **same machine** as the plugin, with credentials configured |
 | Target instance | Linux only (Workbench CLI connects over SSH; Windows instances are unsupported) with the Cloud Assistant agent running |

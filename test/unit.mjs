@@ -24,6 +24,7 @@ import {
   classifyTransientFailure, withRetry, resolveRetryOptions, looseOutcomeOf, uploadFailureAdvice,
   REMOTE_TIMEOUT_EXIT_CODE,
   normalizeLocalPath, joinLocalPath, isInsideLocalRoot, isAbsoluteLocalPath, guardLocalPath,
+  isModernJobsRegistry, jobOwnerOf,
 } from '../lib/common.js'
 import {
   ECS_PUBLIC_REGIONS, parseRegionSpec, matchInstanceKeyword, buildListEcsArgv, listInstancesInRegion, searchInstances,
@@ -3059,6 +3060,101 @@ await runAsync('P1-3 面板: 无审批上下文的越界上传直接拒绝(deplo
     instance_id: 'i-x', local_file: 'dist/app.jar', remote_path: '/opt/app.jar', command: 'true',
   })
   assert.notEqual(allowed.ok, false, '工作区内路径不应被拦: ' + JSON.stringify(allowed).slice(0, 200))
+})
+
+// ---- v0.12.0: DSH 0.3 jobs API 兼容(owner 类型 + run(handle) 输出) ----
+run('jobs 代际兼容: 0.1.x 的 owner 是 Agent, 0.2+ 的 owner 是 SessionId', () => {
+  const agent = { id: 'sess-1' }
+  const exec = { agent }
+  assert.equal(isModernJobsRegistry({ readAt() {} }), true, '有 readAt 的是 0.2+ 注册表')
+  assert.equal(isModernJobsRegistry({ start() {} }), false, '没有 readAt 的是 0.1.x 注册表')
+  assert.equal(jobOwnerOf({ readAt() {} }, exec), 'sess-1', '0.2+ 必须传 SessionId 字符串')
+  assert.equal(jobOwnerOf({ start() {} }, exec), agent, '0.1.x 必须传 Agent 对象')
+  assert.equal(jobOwnerOf({ readAt() {} }, {}), undefined, '没有 agent 时不带 owner')
+})
+
+// 构造一个输出固定文本的假子进程(readFrom 按 offset 可重读, 模拟真实收集流)
+function backgroundSubprocess(body, delayMs = 10) {
+  const reader = (text) => ({
+    readFrom(offset) {
+      if (offset >= text.length) return { text: '', nextOffset: offset, lossy: false }
+      return { text: text.slice(offset), nextOffset: text.length, lossy: false }
+    },
+  })
+  return {
+    async resolveExecutable() { return 'workbench' },
+    spawn() {
+      return {
+        pid: 1,
+        collected: { stdout: reader(body), stderr: reader('') },
+        done: new Promise((resolve) => setTimeout(() => resolve({ exitCode: 0, signal: null }), delayMs)),
+        terminate() {},
+        async waitForExit() { return true },
+      }
+    },
+  }
+}
+
+await runAsync('ecs_exec 后台任务: DSH 0.2+ 传 SessionId 并通过 run(job).append 输出', async () => {
+  const agent = { id: 'sess-modern' }
+  const exec = { name: 'ecs_exec', signal: new AbortController().signal, agent }
+  const body = JSON.stringify({ instance_id: 'i-bg', exit_code: 0, output: 'bg-output', stderr: '' })
+  const appends = []
+  const started = []
+  let hooks
+  const jobHandle = {
+    id: 'job-modern',
+    append(text) { appends.push(text) },
+    updateProgress() {},
+  }
+  const jobs = {
+    readAt() { return { chunks: [], next: 0, lossy: false } },
+    start(spec) {
+      started.push(spec)
+      hooks = spec.run(jobHandle)
+      return 'job-modern'
+    },
+  }
+  const def = ecsExecDefinition({ get: (n) => {
+    if (n === 'jobs') return jobs
+    if (n === 'subprocess') return backgroundSubprocess(body)
+    return undefined
+  } })
+  const value = await def.execute({ instance_id: 'i-bg', command: 'echo bg', run_in_background: true }, exec)
+  assert.equal(value.kind, 'background')
+  assert.equal(value.job_id, 'job-modern')
+  assert.equal(started[0].owner, 'sess-modern', '0.2+ JobSpec.owner 必须是 SessionId 字符串')
+  assert.equal(typeof hooks.readOutput, 'undefined', '0.2+ 不再返回旧 readOutput 钩子')
+  const outcome = await hooks.done
+  assert.equal(outcome.status, 'completed')
+  assert.ok(appends.join('').includes(body), '后台任务输出必须经 JobHandle.append 进入输出环: ' + appends.join('').slice(0, 200))
+})
+
+await runAsync('ecs_exec 后台任务: DSH 0.1.x 保持 Agent owner 与 readOutput 兼容', async () => {
+  const agent = { id: 'sess-old' }
+  const exec = { name: 'ecs_exec', signal: new AbortController().signal, agent }
+  const body = JSON.stringify({ instance_id: 'i-bg', exit_code: 0, output: 'bg-old', stderr: '' })
+  const started = []
+  let hooks
+  const jobs = {
+    start(spec) {
+      started.push(spec)
+      hooks = spec.run()
+      return 'job-old'
+    },
+  }
+  const def = ecsExecDefinition({ get: (n) => {
+    if (n === 'jobs') return jobs
+    if (n === 'subprocess') return backgroundSubprocess(body)
+    return undefined
+  } })
+  const value = await def.execute({ instance_id: 'i-bg', command: 'echo bg', run_in_background: true }, exec)
+  assert.equal(value.kind, 'background')
+  assert.equal(started[0].owner, agent, '0.1.x JobSpec.owner 必须保持 Agent 对象')
+  assert.equal(typeof hooks.readOutput, 'function', '0.1.x 应保留 readOutput 钩子')
+  const outcome = await hooks.done
+  assert.equal(outcome.status, 'completed')
+  assert.ok(hooks.readOutput().includes(body), '0.1.x 的输出仍应可由 readOutput 拉取')
 })
 
 console.log('== unit 结果: ' + passed + ' 通过, ' + failed + ' 失败 ==')

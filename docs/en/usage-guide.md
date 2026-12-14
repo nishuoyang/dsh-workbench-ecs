@@ -21,14 +21,14 @@ The panel talks to the **local** Workbench CLI through a same-origin route (`/ds
 
 ## How it works
 
-This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`, DSH 0.1.x) and the desktop app (`dsh-desktop-host`, DSH 0.2.x) — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
+This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`) and the desktop app (`dsh-desktop-host`) on DSH 0.1 / 0.2 / 0.3 — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
 
 | Half | File | Responsibility |
 |---|---|---|
 | Host half (Node) | `lib/index.js` | Registers the 11 model tools with `tools`, and same-origin routes `/dsh-workbench-ecs/health` & `/dsh-workbench-ecs/rpc` with `webServer`; the settings RPC runs the local CLI through `subprocess` (shared `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook mechanism in `lib/runbooks.js`, cross-region search in `lib/regions.js`, instance anchors in `lib/anchors.js`, release snapshots in `lib/snapshots.js` (v0.8.0+)) |
 | Browser half | `lib/client.js` | Single-file client bundle (`window.__ModuleLoader__` factory form): registers the "Workbench ECS" settings tab and talks to the host over the same-origin RPC route |
 | Composition | `cordis.patch.yml` | `dsh.bundle` patch: inserts the plugin row into the profile composition — active when either host boots that profile, and picked up automatically by `dsh plugin --profile <web\|desktop> add` |
-| Compatibility guard | `test/compat.mjs` | Asserts the `peerDependencies` range covers every runtime this package is verified against (`0.1.x` browser + `0.2.x` desktop), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+) |
+| Compatibility guard | `test/compat.mjs` | Asserts `engines.dsh` (preferred since DSH 0.2.1-alpha.3) and the `peerDependencies` range cover every runtime this package is verified against (`0.1.x` browser + `0.2.x` desktop + `0.3.0-rc.1/rc.2`), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+, DSH 0.3 from v0.12.0) |
 
 Zero build on both ends: `lib/client.js` is a hand-written single-file bundle, no bundler required; the same `lib/` sources can also be mounted as a temporary dynamic body (`npm run build:body`).
 
