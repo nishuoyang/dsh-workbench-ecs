@@ -1,8 +1,10 @@
-# 使用指南：设置面板、工作原理、实例锚点、典型用法
+# 使用指南：左侧栏 Workbench ECS 面板、工作原理、实例锚点、典型用法
 
 > 中文 | [English](../en/usage-guide.md) · 返回 [README](../../README.md)
 
-## 设置页面
+## 左侧栏 Workbench ECS 面板
+
+v0.13.0 起，入口位于左侧栏「新会话」下方的导航区（与「插件」「自动化任务」同级，`order: 20`）。点击后在主内容区打开整页，不再占用设置弹窗，也不影响当前会话；侧栏折叠后的形态（图标轨道或标题栏入口）、悬停提示与窄窗口抽屉全部沿用宿主行为。
 
 | 区域 | 能力 |
 |---|---|
@@ -17,18 +19,32 @@
 | Workbench 会话 | 会话列表 / 关闭单会话 / 关闭全部(排障与资源回收) |
 | 操作时间线 | 本次会话面板内所有操作留痕 |
 
-面板直连**本机** Workbench CLI(同源路由 `/dsh-workbench-ecs/rpc`, 由 `lib/index.js` 注册), 不经过 Agent/LLM——因此远程命令的破坏性守卫为「拒绝优先」(要审批放行请走 Agent 的 `ecs_exec` 工具)。设置页 RPC 与工具侧口径一致: 远端命令超时同样结算为 **`exit_code 124` + `timed_out: true`**(v0.7.0+), 不会把被掐断的命令显示成成功。界面自动适配深/浅色主题。
+面板直连**本机** Workbench CLI(同源路由 `/dsh-workbench-ecs/rpc`, 由 `lib/index.js` 注册), 不经过 Agent/LLM——因此远程命令的破坏性守卫为「拒绝优先」(要审批放行请走 Agent 的 `ecs_exec` 工具)。面板 RPC 与工具侧口径一致: 远端命令超时同样结算为 **`exit_code 124` + `timed_out: true`**(v0.7.0+), 不会把被掐断的命令显示成成功。界面自动适配深/浅色主题。
+
+## 会话面板小窗：Workbench ECS 分栏（v0.14.0+）
+
+会话面板（Session panel）是 DSH 0.3+ 的内置小窗，从对话标题栏的开关打开；内置的「环境」、dsh-context 的「上下文」、子智能体、后台任务都注册在这里（通过 `conversation.session.panel.section` 与 `sessionPanelActivities`）。本插件按同一契约贡献一个 `order: 20` 的 **「Workbench ECS」** 分栏，位置在「上下文」之后、子智能体等活动分栏之前：
+
+| 区块 | 说明 |
+|---|---|
+| 状态徽标 | CLI 可用性 / 版本 / Daemon / Profile，读取自现有 `status` RPC（20s Host 缓存 + 本地缓存秒显；点「刷新」强制重查 CLI 状态） |
+| 工具用量 | `11 工具 · 本次加载调用 N 次`（有运行中工具时追加 `· 运行中 M`）；每行显示工具名、中文短标签、本会话调用次数或「运行中」。运行中 / 已用工具优先排序；默认显示 3 个，可展开全部 11 个并收起 |
+| 打开面板 | 「打开完整面板 →」把主内容区切到整屏控制台；浮层模式下同时关闭小窗 |
+
+- 数据来自 `plugin-info` RPC（Host 端 `lib/tool-usage.js` 在工具执行的 `execute` 包装层按 `session.id` 统计调用次数与运行中数量），分栏可见期间每秒轮询一次；该 RPC 纯内存读取，不启动 CLI，也不写 session 日志。
+- 统计范围是当前 Host 进程生命周期内的本会话调用（分栏文案为「本次加载调用」）：重启 DSH 或重载本插件后归零；最多保留最近 200 个会话的记录。
+- **仅 DSH 0.3+ 提供会话面板 slot**；在 DSH 0.2 上这个分栏自动跳过，左侧栏入口与整页面板不受影响。
 
 ## 工作原理
 
-本包是 DSH **静态双半插件**, 以 **bundle 层** 编入 DSH profile 组合。它**两个宿主都能跑** —— 浏览器端(`dsh web`)与桌面应用(`dsh-desktop-host`)在 DSH 0.1 / 0.2 / 0.3 上均可加载: 桌面端服务的仍是同一个 web 面, 客户端半的筛选规则也一样(`dsh.client.platform === "web"`)。
+本包是 DSH **静态双半插件**, 以 **bundle 层** 编入 DSH profile 组合。它**两个宿主都能跑** —— 浏览器端(`dsh web`)与桌面应用(`dsh-desktop-host`)在 DSH 0.2 / 0.3 上均可加载(v0.13.0 起最低 DSH 0.2.0-rc.2): 桌面端服务的仍是同一个 web 面, 客户端半的筛选规则也一样(`dsh.client.platform === "web"`)。
 
 | 半 | 文件 | 职责 |
 |---|---|---|
-| Host 半(Node) | `lib/index.js` | 通过 `tools` 注册 11 个模型工具; 通过 `webServer` 注册同源路由 `/dsh-workbench-ecs/health` 与 `/dsh-workbench-ecs/rpc`; 设置页 RPC 经 `subprocess` 执行本机 CLI(共享 `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook 机制在 `lib/runbooks.js`, 跨地域检索在 `lib/regions.js`, 实例锚点在 `lib/anchors.js`, 发布快照在 `lib/snapshots.js`(v0.8.0+)) |
-| 浏览器半 | `lib/client.js` | 单文件 client bundle(`window.__ModuleLoader__` 工厂形式): 注册「Workbench ECS」设置页标签, 经同源 RPC 路由与 Host 通信 |
+| Host 半(Node) | `lib/index.js` | 通过 `tools` 注册 11 个模型工具; 通过 `webServer` 注册同源路由 `/dsh-workbench-ecs/health` 与 `/dsh-workbench-ecs/rpc`; 面板 RPC 经 `subprocess` 执行本机 CLI(共享 `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook 机制在 `lib/runbooks.js`, 跨地域检索在 `lib/regions.js`, 实例锚点在 `lib/anchors.js`, 发布快照在 `lib/snapshots.js`(v0.8.0+)); v0.14.0 起 `lib/tool-usage.js` 在工具执行包装层按会话统计调用/运行中数量, 由 `plugin-info` RPC 提供给会话面板分栏 |
+| 浏览器半 | `lib/client.js` | 单文件 client bundle(`window.__ModuleLoader__` 工厂形式): 在 `sidebar.panellist` 注册「Workbench ECS」左侧栏入口(图标 + 标签), 在 `main` keyed slot 注册同 id 的整页(v0.13.0+), 并在 `conversation.session.panel.section` 注册同 id 的会话面板分栏(v0.14.0+, DSH 0.3+); 经同源 RPC 路由与 Host 通信, 通过注入的 `layout` 服务切换到整页面板 |
 | 组合层 | `cordis.patch.yml` | `dsh.bundle` patch: 把插件行插入 profile 组合 —— 任一宿主启动该 profile 即生效, 由 `dsh plugin --profile <web\|desktop> add` 自动装载 |
-| 兼容性守卫 | `test/compat.mjs` | 断言 `engines.dsh`(DSH 0.2.1-alpha.3+ 优先读取)与 `peerDependencies` 区间覆盖**每一个**已实测的运行时(0.1.x 浏览器 + 0.2.x 桌面 + 0.3.0-rc.1/rc.2)—— 不被覆盖的运行时会让宿主**静默跳过整个 bundle**; 随后用真 `@deepseek-ai/dsh-tools` 内核复核全部 11 个工具定义(v0.9.0+; v0.12.0 起覆盖 DSH 0.3) |
+| 兼容性守卫 | `test/compat.mjs` | 断言 `engines.dsh`(DSH 0.2.1-alpha.3+ 优先读取)与 `peerDependencies` 区间覆盖**每一个**已实测的运行时(0.2.x + 0.3.0-rc.1/rc.2; v0.13.0 起最低 0.2.0-rc.2, 因为侧栏全局面板接口在 0.1.1-rc.2 中不存在)—— 不被覆盖的运行时会让宿主**静默跳过整个 bundle**; 随后用真 `@deepseek-ai/dsh-tools` 内核复核全部 11 个工具定义(v0.9.0+; v0.12.0 起覆盖 DSH 0.3; v0.14.0 的会话面板分栏另需 DSH 0.3+) |
 
 两端零构建: `lib/client.js` 为手写单文件 bundle, 无需打包器; 同一套 `lib/` 源码也可临时挂载为动态 body(`npm run build:body`)。
 

@@ -1,14 +1,18 @@
 // ============================================================================
-// test/compat.mjs —— 跨 DSH 运行时兼容性守卫(v0.9.0 桌面端适配; v0.12.0 增加 DSH 0.3)
+// test/compat.mjs —— 跨 DSH 运行时兼容性守卫(v0.9.0 桌面端适配; v0.12.0 增加 DSH 0.3;
+//                    v0.13.0 改为左侧栏全局面板, 最低支持 DSH 0.2.0-rc.2)
 // ----------------------------------------------------------------------------
 // 背景(v0.9.0 实测于 2026-10-01):
-//   * 浏览器端 = `dsh web`, 运行 **DSH 0.1.1-rc.2**(全局 npm 安装);
+//   * 浏览器端 = `dsh web`, 曾运行 **DSH 0.1.1-rc.2**(全局 npm 安装);
 //   * 桌面端   = DeepSeek Harness 桌面应用, 宿主进程是 Electron 内自带的
 //     `@deepseek-ai/dsh-desktop-host`, 运行 **DSH 0.2.0-rc.2**, 加载
 //     `%DSH_HOME%\profiles\desktop` 配置文件 —— 仍然是 web 面(内置 dsh-web-app,
 //     客户端模块系统依旧只收 `dsh.client.platform === "web"`)。
 // v0.12.0 增加 DSH 0.3 基线: 0.3.0-rc.1(GitHub issue #1 报告版)与
 // 0.3.0-rc.2(当前桌面应用内置运行时)。
+// v0.13.0: 面板入口从左下角设置弹窗(settings.section)改为左侧栏全局面板
+//   (sidebar.panellist + main keyed slot)。这套接口在 DSH 0.2.0-rc.2 已存在,
+//   但 0.1.1-rc.2 没有 —— 因此最低支持版本提升到 0.2.0-rc.2, 0.1.x 不再列出。
 //
 // 这带来两类**会让插件在桌面端彻底消失**的坑, 本文件把两类都变成回归项:
 //
@@ -44,7 +48,6 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 // **自己实现**一个够用的比较器, 而不是引入 semver 依赖(本包运行时零依赖);
 // 下方还会用本机真实 semver(若存在)对这套比较器做交叉验证。
 const KNOWN_DSH_RUNTIMES = [
-  { version: '0.1.1-rc.2', where: '浏览器端 `dsh web`(全局 npm 安装)' },
   { version: '0.2.0-rc.2', where: '桌面应用内置运行时(dsh-desktop-host)' },
   { version: '0.3.0-rc.1', where: 'GitHub issue #1 报告的 DSH 运行时' },
   { version: '0.3.0-rc.2', where: '当前桌面应用内置运行时(dsh-desktop-host)' },
@@ -155,6 +158,8 @@ assert.equal(satisfies('0.3.0-rc.1', '^0.1.1-rc.2 || ^0.2.0-rc.2 || ^0.3.0-rc.1'
 assert.equal(satisfies('0.3.0-rc.2', '^0.3.0-rc.1'), true, '比较器自检: ^0.3.0-rc.1 必须接受 0.3.0-rc.2')
 assert.equal(satisfies('0.3.0', '^0.3.0-rc.1'), true, '比较器自检: ^0.3.0-rc.1 必须接受 0.3.0 正式版')
 assert.equal(satisfies('0.4.0-rc.1', '^0.3.0-rc.1'), false, '比较器自检: ^0.3.0-rc.1 必须拒绝 0.4.x')
+assert.equal(satisfies('0.2.0-rc.2', '^0.2.0-rc.2 || ^0.3.0-rc.1'), true, '比较器自检: 新最低区间必须接受 0.2.0-rc.2')
+assert.equal(satisfies('0.1.1-rc.2', '^0.2.0-rc.2 || ^0.3.0-rc.1'), false, '比较器自检: 新最低区间必须拒绝 0.1.1-rc.2')
 assert.equal(satisfies('0.2.0-rc.2', '>=0.1.1-rc.2 <0.3.0'), true, '比较器自检: 显式区间必须接受 0.2.0-rc.2')
 assert.equal(satisfies('4.0.4', '^4.0.1'), true, '比较器自检: cordis 4.0.4 应满足 ^4.0.1')
 
@@ -230,8 +235,8 @@ for (const runtime of KNOWN_DSH_RUNTIMES) {
   }
 }
 // cordis 不在宿主的版本闸门里(闸门只看 @deepseek-ai/dsh*), 但它决定 ESM 解析,
-// 所以同样要求覆盖实测的 cordis 版本(DSH 0.3 使用 cordis 4.2.0)。
-for (const cordisVersion of ['4.0.1', '4.0.4', '4.2.0']) {
+// 所以同样要求覆盖实测的 cordis 版本(DSH 0.2 使用 cordis 4.0.4, DSH 0.3 使用 4.2.0)。
+for (const cordisVersion of ['4.0.4', '4.2.0']) {
   if (peers['@deepseek-ai/cordis'] !== undefined) {
     assert.ok(satisfies(cordisVersion, peers['@deepseek-ai/cordis']),
       'peerDependencies["@deepseek-ai/cordis"] = "' + peers['@deepseek-ai/cordis'] + '" 不覆盖实测的 cordis ' + cordisVersion)
@@ -258,8 +263,8 @@ assert.equal(name, pkg.name, '插件 name 应与包名一致')
 assert.deepEqual(inject, ['tools', 'webServer', 'subprocess'], 'inject 应包含 tools/webServer/subprocess(桌面端同样提供这三项)')
 assert.ok(registered.length >= 11, '应注册全部工具, 实际 ' + registered.length)
 assert.equal(routes.length, 1, '应注册 1 条同源路由(/dsh-workbench-ecs 前缀)')
-assert.equal(routes[0].kind, 'prefix', '设置页路由应为 prefix 类型(与 webServer.register 契约一致)')
-assert.ok(String(routes[0].path).startsWith('/dsh-workbench-ecs'), '设置页路由前缀应为 /dsh-workbench-ecs')
+assert.equal(routes[0].kind, 'prefix', '面板 RPC 路由应为 prefix 类型(与 webServer.register 契约一致)')
+assert.ok(String(routes[0].path).startsWith('/dsh-workbench-ecs'), '面板 RPC 路由前缀应为 /dsh-workbench-ecs')
 
 // 名称唯一(重复注册同名工具会让宿主直接失败)
 const names = registered.map((def) => def.name)

@@ -309,9 +309,9 @@ Returns `mode` (`legacy` / `steps`), `ok`, `done_stage`/`total_stage`, `stopped_
 
 **Deliberate boundary**: the plugin supplies the *mechanism* (load / validate / substitute params / expand into `steps`); the *content* — steps, assertions, and script bodies — stays in the project repository. `${name}` is substituted inside any string, and a string that is exactly one placeholder **keeps its original type** (`"timeout": "${t}"` with `t=300` yields the number 300); a missing parameter fails loudly and lists the runbook's declared placeholders; unused inputs are reported as `unused_params`. Names are restricted to `[A-Za-z0-9._-]` (no path traversal). Requires the `fs` service; without it, use an inline `runbook` object.
 
-- **Runbook directory = the session workspace**: the plugin resolves `<workspace>/.dsh/workbench-ecs/runbooks/` from `exec.agent.session.header.cwd` (the same source DSH built-in tools use), so runbooks living in your **project repository** are found, and relative `local_file` paths run with that directory as cwd. The settings panel has no session context, so it **follows the most recent agent session workspace** by default and lets you type an explicit directory (leave it empty to follow).
+- **Runbook directory = the session workspace**: the plugin resolves `<workspace>/.dsh/workbench-ecs/runbooks/` from `exec.agent.session.header.cwd` (the same source DSH built-in tools use), so runbooks living in your **project repository** are found, and relative `local_file` paths run with that directory as cwd. The panel has no session context, so it **follows the most recent agent session workspace** by default and lets you type an explicit directory (leave it empty to follow).
 
-**(D) Run the same runbook from the panel (v0.6.2+)** — the settings panel's "Runbook" card scans the workspace runbook directory, lists name / description / step count / kinds / declared params, and offers per-row **Preview** (echoes the command lines only, zero side effects) and **Execute**; the publish wizard can also switch into "Runbook" mode.
+**(D) Run the same runbook from the panel (v0.6.2+)** — the panel's "Runbook" card scans the workspace runbook directory, lists name / description / step count / kinds / declared params, and offers per-row **Preview** (echoes the command lines only, zero side effects) and **Execute**; the publish wizard can also switch into "Runbook" mode.
 
 - The panel and the Agent share **one orchestration engine** (`lib/steps-engine.js`), so a previewed command line is byte-for-byte what the Agent would send — no "works in the panel, fails through the tool" drift;
 - **Guard difference (intentional)**: the panel has no approval context, so a destructive command pattern is **rejected outright** with the offending step index (use the Agent's `ecs_deploy` for approval-gated execution); `read_only` steps are pre-checked by the read-only guard;
@@ -338,7 +338,7 @@ Returns `mode` (`legacy` / `steps`), `ok`, `done_stage`/`total_stage`, `stopped_
 | `hint` | How to obtain it (shown when it is missing or fails `pattern`) |
 
 - **Unknown fields are flagged**: a typo such as `patern` inside a descriptor produces "did you mean `pattern`?" — the same mechanism as step-field typos;
-- **Validation happens before any command is sent**: `ecs_runbook validate` / `plan` blocks a missing required parameter, a `pattern` mismatch and an `enum` mismatch, reporting `missing_required` / `param_issues`; the settings panel's **Validate** button and the pre-execution check share **one implementation**, so "the panel said OK but execution blew up" cannot happen;
+- **Validation happens before any command is sent**: `ecs_runbook validate` / `plan` blocks a missing required parameter, a `pattern` mismatch and an `enum` mismatch, reporting `missing_required` / `param_issues`; the panel's **Validate** button and the pre-execution check share **one implementation**, so "the panel said OK but execution blew up" cannot happen;
 - **Implicit parameters are constrained too**: `${instance_id}` / `${region}` / instance-anchor fields (such as `${repo}`) are all validated — a wrong `repo` in an anchor does not slip through just because it is implicit;
 - **The report shows the contract**: the textual `validate` / `plan` result lists each parameter's **required marker + default + pattern + enum + hint**, so "what is missing / what format is expected" is visible at a glance.
 
@@ -446,7 +446,7 @@ ecs_deploy  { instance_id: "i-xxx", runbook: "release", runbook_params: { sha: "
 > for the remote shell (kept verbatim, and not counted as a declared parameter).
 > When a **whole step is a script**, **step-level `raw: true`** (v0.8.0+) turns off substitution for that step in one move — more readable than escaping each variable; both forms coexist and `$${NAME}` escaping is unaffected (see "Step-level `raw: true`" above).
 > A `plan` result also carries the **replay advice** (step-by-step idempotency + `safe_prefix`) and marks the steps `from_step` will skip.
-> The settings panel's Runbook card has the same **Validate** button (equivalent to `validate`, touches no instance).
+> The panel's Runbook card has the same **Validate** button (equivalent to `validate`, touches no instance).
 
 ## `ecs_snapshot` — release snapshots: rollback point + difference check (v0.8.0+)
 

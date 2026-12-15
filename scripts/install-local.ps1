@@ -22,8 +22,8 @@
 # Install into BOTH unless -Profile narrows it. The desktop app must be
 # restarted for a newly inserted row to take effect (it boots the profile once).
 #
-# After install: refresh the settings page (or restart the host) and open
-# Settings (gear) -> Workbench ECS.
+# After install: refresh the page (or restart the host) and click
+# Workbench ECS under New Session in the left sidebar (DSH >= 0.2).
 # NOTE: keep this file ASCII-only (Windows PowerShell 5.1 parses ANSI; use
 # install-local.mjs-style scripts for non-ASCII output).
 # ============================================================================
@@ -41,7 +41,7 @@ $rowName = 'dsh-workbench-ecs'
 $patchBlock = @(
   '- insert:',
   '    # dsh-workbench-ecs (managed-by: install-local.ps1)',
-  '    # Settings panel "Workbench ECS" + 11 ECS tools; applies at host start',
+  '    # Sidebar "Workbench ECS" panel + 11 ECS tools; applies at host start',
   "    # (`dsh web` for the browser profile, the desktop app for the desktop one).",
   '    - id: workbench-ecs',
   "      name: $rowName"
@@ -204,7 +204,7 @@ switch ($Command.ToLower()) {
     Write-Host 'Install done. Next:'
     Write-Host '  1. Browser (`dsh web`): refresh the page, or restart `dsh web`'
     Write-Host '  2. Desktop app: quit and reopen DeepSeek Harness (the profile boots once)'
-    Write-Host '  3. Open Settings(gear) -> Workbench ECS'
+    Write-Host '  3. Click Workbench ECS under New Session in the left sidebar'
     Write-Host '  4. Session tools: ecs_find / ecs_list / ecs_exec / ecs_log / ecs_upload /'
     Write-Host '     ecs_download / ecs_diagnose / ecs_deploy / ecs_runbook / ecs_snapshot / ecs_session'
   }

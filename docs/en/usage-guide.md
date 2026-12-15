@@ -1,8 +1,10 @@
-# Usage guide: settings panel, how it works, instance anchors, recipes
+# Usage guide: the left-sidebar Workbench ECS panel, how it works, instance anchors, recipes
 
 > [中文](../zh/usage-guide.md) | English · Back to [README.en.md](../../README.en.md)
 
-## Settings panel
+## The left-sidebar Workbench ECS panel
+
+Since v0.13.0 the entry lives in the left sidebar's navigation area under *New session* (alongside *Plugins* and *Automations*, `order: 20`). Clicking it opens a full page in the main area — no settings dialog, no change to the current Session. How the sidebar collapses (an icon rail or title-bar controls), tooltips and the narrow-screen drawer all follow the host's own behavior.
 
 | Area | Capabilities |
 |---|---|
@@ -19,16 +21,30 @@
 
 The panel talks to the **local** Workbench CLI through a same-origin route (`/dsh-workbench-ecs/rpc`, registered by `lib/index.js`) — no LLM/Agent in the loop, so the destructive-command guard is **deny-first** (for approval-gated execution use the Agent's `ecs_exec` tool instead). The panel's RPC follows the same rule as the tools: a remote-command timeout settles as **`exit_code 124` + `timed_out: true`** (v0.7.0+), so a killed command is never rendered as a success. The UI auto-adapts to light/dark themes.
 
+## The Session-panel pop-up: the Workbench ECS section (v0.14.0+)
+
+The **Session panel** is a built-in DSH 0.3+ pop-up opened from the conversation header; the built-in *Environment* section, dsh-context's *Context*, subagents and background jobs all register into it (through `conversation.session.panel.section` and `sessionPanelActivities`). This plugin contributes a **Workbench ECS** section (`order: 20`) on the same contract, placed after *Context* and before live activity sections such as Subagents:
+
+| Block | What it shows |
+|---|---|
+| Status badges | CLI availability / version / Daemon / profile, read from the existing `status` RPC (20s host cache + instant local cache; **Refresh** forces a fresh CLI check) |
+| Tool usage | `11 tools · N calls since load` (plus `· M running` when any tool is in flight); each row shows the tool name, a short Chinese label, and either its call count in this Session or *Running*. Running/used tools sort first; three tools are previewed and all 11 can be expanded/collapsed |
+| Open panel | *Open full panel →* switches the main area to the full console page (and dismisses the overlay when the panel is floating) |
+
+- Data comes from the `plugin-info` RPC: the host's `lib/tool-usage.js` wraps each tool's `execute` and counts calls and in-flight runs per `session.id`. The section polls it every second while visible; the RPC reads memory only, starts no CLI and writes no session log.
+- Counts cover the current host process lifetime for this Session (the UI labels this *since load*): restarting DSH or reloading the plugin resets them; up to 200 recent Sessions are kept.
+- **The Session-panel slot exists only on DSH 0.3+**. On DSH 0.2 this section is skipped automatically while the sidebar entry and full-page panel keep working.
+
 ## How it works
 
-This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`) and the desktop app (`dsh-desktop-host`) on DSH 0.1 / 0.2 / 0.3 — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
+This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`) and the desktop app (`dsh-desktop-host`) on DSH 0.2 / 0.3 (minimum 0.2.0-rc.2 since v0.13.0) — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
 
 | Half | File | Responsibility |
 |---|---|---|
-| Host half (Node) | `lib/index.js` | Registers the 11 model tools with `tools`, and same-origin routes `/dsh-workbench-ecs/health` & `/dsh-workbench-ecs/rpc` with `webServer`; the settings RPC runs the local CLI through `subprocess` (shared `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook mechanism in `lib/runbooks.js`, cross-region search in `lib/regions.js`, instance anchors in `lib/anchors.js`, release snapshots in `lib/snapshots.js` (v0.8.0+)) |
-| Browser half | `lib/client.js` | Single-file client bundle (`window.__ModuleLoader__` factory form): registers the "Workbench ECS" settings tab and talks to the host over the same-origin RPC route |
+| Host half (Node) | `lib/index.js` | Registers the 11 model tools with `tools`, and same-origin routes `/dsh-workbench-ecs/health` & `/dsh-workbench-ecs/rpc` with `webServer`; the panel RPC runs the local CLI through `subprocess` (shared `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook mechanism in `lib/runbooks.js`, cross-region search in `lib/regions.js`, instance anchors in `lib/anchors.js`, release snapshots in `lib/snapshots.js` (v0.8.0+)); since v0.14.0 `lib/tool-usage.js` counts calls and in-flight runs per Session at the tool execute wrapper and serves them to the Session-panel section through the `plugin-info` RPC |
+| Browser half | `lib/client.js` | Single-file client bundle (`window.__ModuleLoader__` factory form): registers the "Workbench ECS" sidebar entry (icon + label) in `sidebar.panellist` and the matching full page under the `main` keyed slot (v0.13.0+), plus the same-id Session-panel section in `conversation.session.panel.section` (v0.14.0+, DSH 0.3+); talks to the host over the same-origin RPC route and uses the injected `layout` service to switch to the full page |
 | Composition | `cordis.patch.yml` | `dsh.bundle` patch: inserts the plugin row into the profile composition — active when either host boots that profile, and picked up automatically by `dsh plugin --profile <web\|desktop> add` |
-| Compatibility guard | `test/compat.mjs` | Asserts `engines.dsh` (preferred since DSH 0.2.1-alpha.3) and the `peerDependencies` range cover every runtime this package is verified against (`0.1.x` browser + `0.2.x` desktop + `0.3.0-rc.1/rc.2`), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+, DSH 0.3 from v0.12.0) |
+| Compatibility guard | `test/compat.mjs` | Asserts `engines.dsh` (preferred since DSH 0.2.1-alpha.3) and the `peerDependencies` range cover every runtime this package is verified against (`0.2.x` + `0.3.0-rc.1/rc.2`; minimum 0.2.0-rc.2 since v0.13.0, because DSH 0.1.1-rc.2 has no sidebar global-panel API), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+, DSH 0.3 from v0.12.0; the v0.14.0 Session-panel section additionally needs DSH 0.3+) |
 
 Zero build on both ends: `lib/client.js` is a hand-written single-file bundle, no bundler required; the same `lib/` sources can also be mounted as a temporary dynamic body (`npm run build:body`).
 

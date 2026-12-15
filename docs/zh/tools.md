@@ -113,7 +113,7 @@ CLI 对应: `workbench exec --instance-id <id> --command <cmd> [--timeout <s>] -
 
 插件此前"以 JSON 的 `exit_code` 为准"(这条规则本身是对的, 见[可靠退出码](../../README.md#特性)), 于是**被掐断的命令会显示成"成功 + 无输出"** —— 一个长命令被超时掐断, 结果看起来像"跑完了什么都没打印", 这是最危险的一类误导。
 
-v0.7.0 起, **`ecs_exec` / `ecs_diagnose` / `ecs_log` / `ecs_deploy`(含 `steps` 编排)/ 设置页 RPC 一律把 `timed_out` 结算为 `exit_code 124` + `timed_out: true`**, 结果里还带 `duration` 与超时原因; 超时提示会直接给出下一步:
+v0.7.0 起, **`ecs_exec` / `ecs_diagnose` / `ecs_log` / `ecs_deploy`(含 `steps` 编排)/ 面板 RPC 一律把 `timed_out` 结算为 `exit_code 124` + `timed_out: true`**, 结果里还带 `duration` 与超时原因; 超时提示会直接给出下一步:
 
 - 长任务改用 `detach: true`(远端 `nohup` + 日志文件, 再用 `ecs_log` 按**字节游标**续读);
 - 或调大 `timeout`(上限 3600s; v0.10.0+ 起**所有**触达远端的 `timeout` 都由 `resolveTimeout` 统一截断, 此前只有 `steps` 引擎生效)。
@@ -315,9 +315,9 @@ runbook 文件形状:
 
 **边界(有意为之)**:插件只提供**机制** —— 读取 / 校验 / 参数替换 / 展开成 `steps`;**内容**(步骤与断言、脚本本体)留在项目仓库,插件不硬编码任何项目逻辑。占位符 `${name}` 在任意字符串里替换;整串恰好是一个占位符时**保留原始类型**(`"timeout": "${t}"` + `t=300` → 数字 300),因此单步超时也能由参数驱动;缺少参数会直接报错并列出该 runbook 声明的占位符;多余的入参会在结果里以 `unused_params` 提示。runbook 名字只允许 `[A-Za-z0-9._-]`(挡住路径穿越)。需要 `fs` 服务;未挂载时请改用内联 `runbook` 对象。
 
-- **跑书目录 = 会话工作区**:插件按 `exec.agent.session.header.cwd` 解析 `<工作区>/.dsh/workbench-ecs/runbooks/`(与 DSH 内置工具同源),因此放在**项目仓库**里的跑书能被直接看见;相对路径的 `local_file` 也以该目录为 cwd。设置页没有会话上下文,默认**跟随最近一次 Agent 会话的工作区**,卡片里可手动指定目录(留空即跟随)。
+- **跑书目录 = 会话工作区**:插件按 `exec.agent.session.header.cwd` 解析 `<工作区>/.dsh/workbench-ecs/runbooks/`(与 DSH 内置工具同源),因此放在**项目仓库**里的跑书能被直接看见;相对路径的 `local_file` 也以该目录为 cwd。面板没有会话上下文,默认**跟随最近一次 Agent 会话的工作区**,卡片里可手动指定目录(留空即跟随)。
 
-**(D) 面板里跑同一份 runbook(v0.6.2+)** —— 设置页的「Runbook（发布跑书）」卡片会扫描工作区 runbook 目录,列出名称/说明/步数/类型/参数占位,逐条提供 **预演**(只回显命令行,零副作用)与 **执行**;发布向导也可直接切换为「Runbook」模式。
+**(D) 面板里跑同一份 runbook(v0.6.2+)** —— 面板的「Runbook（发布跑书）」卡片会扫描工作区 runbook 目录,列出名称/说明/步数/类型/参数占位,逐条提供 **预演**(只回显命令行,零副作用)与 **执行**;发布向导也可直接切换为「Runbook」模式。
 
 - 面板与 Agent **共用同一个编排引擎**(`lib/steps-engine.js`),因此预演出来的命令行与 Agent 真正下发的逐字一致 —— 不会出现"面板能跑、工具跑不通"的漂移;
 - **守卫口径差异(有意)**:面板没有审批上下文,命中破坏性命令模式**直接拒绝**并把错误定位到具体步骤(要审批放行请走 Agent 的 `ecs_deploy`);`read_only` 步骤按只读护栏预检;
@@ -344,7 +344,7 @@ runbook 文件形状:
 | `hint` | 提示该怎么取值(缺必填 / 不匹配 `pattern` 时显示) |
 
 - **未知字段会提醒**:描述符里写错成 `patern` 这类笔误, lint 给出「是否想写 `pattern`?」—— 与步骤字段笔误是同一套提醒机制;
-- **校验时机在"下发任何命令之前"**:`ecs_runbook validate` / `plan` 会拦住缺必填、`pattern` 不匹配、`enum` 不匹配,并在结果里给出 `missing_required` / `param_issues`;设置面板的「校验」按钮与执行前检查用**同一套实现**,因此不会出现"面板说通过、执行时炸";
+- **校验时机在"下发任何命令之前"**:`ecs_runbook validate` / `plan` 会拦住缺必填、`pattern` 不匹配、`enum` 不匹配,并在结果里给出 `missing_required` / `param_issues`;面板的「校验」按钮与执行前检查用**同一套实现**,因此不会出现"面板说通过、执行时炸";
 - **隐式参数同样受约束**:`${instance_id}` / `${region}` / 实例锚点的自定义字段(如 `${repo}`)都在校验范围内 —— 锚点里写错的 `repo` 不会因为"它是隐式参数"而绕过去;
 - **报告里能看到"参数契约"**:`validate` / `plan` 的文本结果会列出每个参数的**必填标记 + 默认值 + pattern + 枚举 + hint**,一眼看清"缺什么 / 该是什么格式"。
 
@@ -452,7 +452,7 @@ ecs_deploy  { instance_id: "i-xxx", runbook: "release", runbook_params: { sha: "
 > (插件原样保留 `${NAME}`, 不参与替换也不参与"声明参数"统计)。
 > **整段就是脚本时**可以用 **step 级 `raw: true`**(v0.8.0+)一次关闭该步的占位符替换, 比逐个写 `$${NAME}` 直观 —— 两种写法并存, `$${NAME}` 转义不受影响(见上文「step 级 `raw: true`」)。
 > `plan` 的结果里还带**重跑建议**(逐步幂等性 + `safe_prefix`), 以及 `from_step` 标注的将被跳过的段。
-> 设置页的 Runbook 卡片同样有「校验」按钮(等价于 `validate`, 不触达实例)。
+> 面板的 Runbook 卡片同样有「校验」按钮(等价于 `validate`, 不触达实例)。
 
 ## `ecs_snapshot` —— 发布快照: 回滚点 + 差异核对(v0.8.0+)
 

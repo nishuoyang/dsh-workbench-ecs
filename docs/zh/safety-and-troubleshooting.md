@@ -12,9 +12,9 @@
 - **文件传输确认**: `ecs_upload`/`ecs_download` 默认对已存在文件要求确认, `force=true` 才覆盖。
 - **本机路径边界(P1-3, v0.10.0+)**: `ecs_upload` 会**读取**本机文件(阿里云凭据常在 `~/.workbench/config.json`), `ecs_download` 会**写入**本机, 因此两者的本机路径默认只允许落在**会话工作区**内(相对路径按工作区解析, 与 CLI 子进程的 cwd 同源)。越界(含 `~` 开头、盘符相对路径)一律走 Harness `approval`, 与破坏性命令同一套 fail-closed: 无审批服务 / 无 `agent`·`callId` 上下文 / 策略为 `never` / 用户拒绝 / 无应答者, 各自给出不同的原因与下一步。`ecs_deploy` 的 `local_file` 与 `steps[].upload.local_file`、runbook 里展开出来的 upload 步骤, 全部走同一条边界。
   - **软链接**: 词法判定为区内之后, 还会用本机 `realpath`/`readlink` 复核一次真实路径(**根与目标都能解析才采信**), 于是"工作区内的链接指向区外"同样会被拦下; 两个工具都不可用时保持词法结论, 并在返回值里以 `realpath_checked: false` 显式标记(可审计, 不假装查过)。
-  - **设置面板**: 面板没有 `agent`/`callId`, 拿不到审批, 所以面板的 `deploy`/`runbook-run` 遇到越界路径**直接拒绝**(fail closed), 提示改用 Agent 的 `ecs_upload`/`ecs_deploy` 或先把文件放进会话工作区。
+  - **Workbench ECS 面板**: 面板没有 `agent`/`callId`, 拿不到审批, 所以面板的 `deploy`/`runbook-run` 遇到越界路径**直接拒绝**(fail closed), 提示改用 Agent 的 `ecs_upload`/`ecs_deploy` 或先把文件放进会话工作区。
 - **凭据安全**: 凭据只存在本机 `~/.workbench/config.json`(0600), 建议用 RamRoleArn/CredentialsCmd/CredentialsURI 模式而非长期 AK。
-- **设置页 RPC 的跨站防护**(v0.10.0+): 面板通过本机 HTTP 路由 `POST /dsh-workbench-ecs/rpc` 执行 workbench CLI —— 等价于对用户的云主机执行命令, 因此该路由:
+- **面板 RPC 的跨站防护**(v0.10.0+): 面板通过本机 HTTP 路由 `POST /dsh-workbench-ecs/rpc` 执行 workbench CLI —— 等价于对用户的云主机执行命令, 因此该路由:
   - **只接受 `Content-Type: application/json`**(否则 415)。跨站页面用 `text/plain` 这类"简单请求"可以跳过 CORS 预检直接产生副作用, 强制 JSON 之后跨站请求必然先预检, 而本服务从不回 CORS 头 → 预检必败;
   - **Host 必须是回环名(`localhost`/`127.0.0.1`/`::1`)或 IP 字面量**(否则 403)。**DNS rebinding** 场景下攻击者域名解析到 `127.0.0.1` 后 Origin 与 Host 同名, 任何"Origin == Host"的比对都会通过; 域名可被重绑定而 IP 字面量不会, 所以只认字面量;
   - **Origin(若存在)必须与 Host 一致**(否则 403);

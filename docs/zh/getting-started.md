@@ -11,24 +11,27 @@
 > | 浏览器(`dsh web`) | `dsh web`(npm 全局安装的 CLI) | `%DSH_HOME%\profiles\web` | `dsh plugin --profile web add dsh-workbench-ecs` |
 > | **桌面应用** | `dsh-desktop-host`(Electron 内置运行时) | `%DSH_HOME%\profiles\desktop` | `dsh plugin --profile desktop add dsh-workbench-ecs` |
 >
-> 两个都装就两条命令都执行。桌面端仍是 **web 面**(内置 `dsh-web-app`, 客户端模块系统只收 `dsh.client.platform === "web"`), 所以同一个包、同一份 `lib/client.js` 在两端都工作 —— 但**配置文件不通用**: 只在 web profile 里装过的话, 桌面端不会加载这个插件(11 个工具与设置页都不会出现)。
+> 两个都装就两条命令都执行。桌面端仍是 **web 面**(内置 `dsh-web-app`, 客户端模块系统只收 `dsh.client.platform === "web"`), 所以同一个包、同一份 `lib/client.js` 在两端都工作 —— 但**配置文件不通用**: 只在 web profile 里装过的话, 桌面端不会加载这个插件(11 个工具与左侧栏面板都不会出现)。
 
 ### 前置要求
 
 - Node.js ≥ 20(DSH 0.3 自身要求 Node.js `^24.22.3 || >=26.13.1`), 且目标宿主正在运行(`dsh web`, 或 DeepSeek Harness 桌面应用);
 - **与本插件同一台机器**上安装并配置好官方 Workbench CLI(见下文「使用前准备」)。
 
-### 版本兼容(v0.9.0+; DSH 0.3 适配见 v0.12.0)
+### 版本兼容(v0.9.0+; DSH 0.3 适配见 v0.12.0; v0.13.0 起最低 DSH 0.2.0-rc.2)
 
 DSH 宿主在加载 bundle 时会做一次**版本闸门**检查: 包里声明了 `engines.dsh` 就只认它(DSH 0.2.1-alpha.3+), 否则才逐个比对 `peerDependencies` 里的 `@deepseek-ai/dsh-*`。不满足会把**整个 bundle 静默跳过**(插件一行都不加载, 也不报错)。因此本包的 `engines.dsh` 与 peer 区间都必须覆盖所有已验证的运行时:
 
 | 宿主 | 实测 DSH 运行时 | 本包声明 |
 |---|---|---|
-| 浏览器 `dsh web` | `0.1.1-rc.2` | `@deepseek-ai/dsh-tools: ^0.1.1-rc.2 \|\| ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
-| 桌面应用 | `0.2.0-rc.2` | 同上(另加 `@deepseek-ai/cordis: >=4.0.1 <5.0.0`) |
-| 浏览器 / 桌面(v0.12.0+) | `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.1.1-rc.2 \|\| ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
+| 浏览器 / 桌面(v0.13.0+) | `0.2.0-rc.2` | `@deepseek-ai/dsh-tools: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1`(另加 `@deepseek-ai/cordis: >=4.0.4 <5.0.0`) |
+| 浏览器 / 桌面(v0.12.0+) | `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
 
 > v0.8.0 只知道 `^0.1.1-rc.2`, 而它在 semver 下等于 `>=0.1.1-rc.2 <0.2.0-0` —— **0.2.0-rc.2 不满足**, 于是桌面端会静默跳过整个 bundle。v0.9.0 修掉了这一点, 并用 `test/compat.mjs` 把这条闸门变成回归项(任何一端不被覆盖, `npm test` 就会红)。v0.12.0 增加 `engines.dsh` 与 DSH 0.3 覆盖, 同步在 `test/compat.mjs` 里断言两套声明都覆盖每个已实测运行时。
+>
+> **v0.13.0 起最低支持 DSH 0.2.0-rc.2**: 面板入口改为左侧栏全局面板(`sidebar.panellist` + `main` keyed slot), 这套接口在 DSH 0.2 已存在, 但 0.1.1-rc.2 没有 —— 0.1.x 宿主请继续使用 v0.12.0。
+>
+> **v0.14.0 的会话面板分栏需要 DSH 0.3+**: 它注册到宿主 `conversation.session.panel.section`(Session panel 自 DSH 0.3 才提供)。在 DSH 0.2 上该分栏自动跳过, 左侧栏入口、整页面板与 11 个工具不受影响。
 
 ### 官方 dsh 命令一键安装
 
@@ -40,7 +43,7 @@ dsh plugin --profile web add dsh-workbench-ecs
 dsh plugin --profile desktop add dsh-workbench-ecs
 ```
 
-完成后: 11 个工具对 Agent 立即可用, Harness 设置(齿轮图标)里出现 **「Workbench ECS」** 标签页。
+完成后: 11 个工具对 Agent 立即可用, **左侧栏「新会话」下方**出现 **「Workbench ECS」** 入口(与「插件」「自动化任务」同级); 点击后在主内容区打开面板, 不再是设置弹窗里的标签页。
 
 - **`dsh web`**: 不支持热重载的部署请重启 `dsh web`;
 - **桌面应用**: profile 只在**进程启动时**读一次 —— 请**退出并重新打开 DeepSeek Harness**。
@@ -53,7 +56,7 @@ dsh plugin --profile desktop add dsh-workbench-ecs
 ```bash
 # 桌面端默认 19387, dsh web 默认 3080 —— 按你实际用的那个改端口
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.9.0"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.14.0"}
 ```
 
 > 桌面端/鉴权开启的宿主上, 直接 curl 可能返回 `401 unauthorized`(宿主用启动令牌 + 会话 Cookie 保护整站)。这不代表插件没装 —— 在**已登录的页面**里访问同一个地址即可看到 `health` JSON。
@@ -236,7 +239,7 @@ workbench config delete --profile old     # 删除 profile(不能删除激活中
   name: dsh-workbench-ecs
 ```
 
-注意: 设置面板只能由 `dsh` 命令接上(bundle 层 `dsh.bundle` + `dsh.client` 声明)。插件行要写进**你想用的那个 profile**: 浏览器端是 `%DSH_HOME%\profiles\web`, 桌面端是 `%DSH_HOME%\profiles\desktop`。
+注意: 客户端半(左侧栏入口与面板整页)由 `dsh` 命令按 bundle 层的 `dsh.bundle` + `dsh.client` 声明装配, 并依赖 DSH ≥ 0.2 的侧栏全局面板接口。插件行要写进**你想用的那个 profile**: 浏览器端是 `%DSH_HOME%\profiles\web`, 桌面端是 `%DSH_HOME%\profiles\desktop`。
 
 ### 本地仓库开发
 

@@ -26,6 +26,7 @@ import {
   normalizeLocalPath, joinLocalPath, isInsideLocalRoot, isAbsoluteLocalPath, guardLocalPath,
   isModernJobsRegistry, jobOwnerOf,
 } from '../lib/common.js'
+import { TOOL_LABELS, createToolUsage, sessionIdOfExec, MAX_TRACKED_SESSIONS } from '../lib/tool-usage.js'
 import {
   ECS_PUBLIC_REGIONS, parseRegionSpec, matchInstanceKeyword, buildListEcsArgv, listInstancesInRegion, searchInstances,
 } from '../lib/regions.js'
@@ -3155,6 +3156,76 @@ await runAsync('ecs_exec 后台任务: DSH 0.1.x 保持 Agent owner 与 readOutp
   const outcome = await hooks.done
   assert.equal(outcome.status, 'completed')
   assert.ok(hooks.readOutput().includes(body), '0.1.x 的输出仍应可由 readOutput 拉取')
+})
+
+// ---- v0.14.0: 会话面板分栏用的工具用量跟踪(lib/tool-usage.js) ----
+run('tool-usage: sessionIdOfExec 兼容 session.id / session.header.id 并安全降级', () => {
+  assert.equal(sessionIdOfExec({ agent: { session: { id: 's-1' } } }), 's-1')
+  assert.equal(sessionIdOfExec({ agent: { session: { header: { id: 's-2' } } } }), 's-2')
+  assert.equal(sessionIdOfExec({ agent: {} }), '')
+  assert.equal(sessionIdOfExec({}), '')
+  assert.equal(sessionIdOfExec(undefined), '')
+})
+
+run('tool-usage: 11 个工具都有中文短标签', () => {
+  const names = ['ecs_find', 'ecs_list', 'ecs_exec', 'ecs_log', 'ecs_upload', 'ecs_download', 'ecs_diagnose', 'ecs_deploy', 'ecs_runbook', 'ecs_snapshot', 'ecs_session']
+  assert.equal(Object.keys(TOOL_LABELS).length, names.length)
+  for (const name of names) assert.equal(typeof TOOL_LABELS[name], 'string', name + ' 缺少中文短标签')
+  assert.equal(MAX_TRACKED_SESSIONS, 200)
+})
+
+await runAsync('tool-usage: 按会话统计调用次数与运行中状态, 失败也回收 active', async () => {
+  const usage = createToolUsage()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const base = {
+    name: 'ecs_list',
+    async execute(args) {
+      if (args.wait === true) await gate
+      if (args.fail === true) throw new Error('boom')
+      return 'ok'
+    },
+  }
+  const def = usage.wrap(base, 'ecs_list')
+  const execA = { agent: { session: { id: 'sess-a' } } }
+  const execB = { agent: { session: { id: 'sess-b' } } }
+  const running = def.execute({ wait: true }, execA)
+  let snap = usage.snapshot('sess-a')
+  assert.equal(snap.counts.ecs_list, 1)
+  assert.equal(snap.active.ecs_list, 1, '执行中的调用应体现为 running')
+  assert.equal(await def.execute({}, execA), 'ok')
+  snap = usage.snapshot('sess-a')
+  assert.equal(snap.counts.ecs_list, 2)
+  assert.equal(snap.active.ecs_list, 1, '另一个调用完成后仍在运行的那次不应被清零')
+  release()
+  assert.equal(await running, 'ok')
+  snap = usage.snapshot('sess-a')
+  assert.equal(snap.active.ecs_list, 0)
+  assert.equal(snap.lastTool, 'ecs_list')
+  assert.ok(snap.lastAt > 0)
+  await assert.rejects(() => def.execute({ fail: true }, execB), /boom/)
+  const snapB = usage.snapshot('sess-b')
+  assert.equal(snapB.counts.ecs_list, 1)
+  assert.equal(snapB.active.ecs_list, 0, '抛错的调用也必须在 finally 中回收 active')
+  assert.equal(usage.snapshot('sess-a').counts.ecs_list, 2, '不同会话的计数互不影响')
+  assert.equal(usage.snapshot('missing'), undefined)
+  snap.counts.ecs_list = 999
+  assert.equal(usage.snapshot('sess-a').counts.ecs_list, 2, 'snapshot 应返回副本, 外部修改不污染内部状态')
+})
+
+await runAsync('tool-usage: 无会话上下文不计数; 超过会话上限淘汰最早记录', async () => {
+  const usage = createToolUsage({ maxSessions: 2 })
+  const def = usage.wrap({ execute: async () => 'ok' }, 'ecs_exec')
+  assert.equal(await def.execute({}, {}), 'ok')
+  assert.equal(usage.size(), 0, 'exec 缺会话时不应创建记录')
+  const ex = (id) => ({ agent: { session: { id } } })
+  await def.execute({}, ex('s1'))
+  await def.execute({}, ex('s2'))
+  await def.execute({}, ex('s3'))
+  assert.equal(usage.size(), 2, '应只保留 maxSessions 个会话')
+  assert.equal(usage.snapshot('s1'), undefined, '最早的会话应被淘汰')
+  assert.equal(usage.snapshot('s2').counts.ecs_exec, 1)
+  assert.equal(usage.snapshot('s3').counts.ecs_exec, 1)
 })
 
 console.log('== unit 结果: ' + passed + ' 通过, ' + failed + ' 失败 ==')

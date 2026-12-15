@@ -11,24 +11,27 @@
 > | Browser (`dsh web`) | `dsh web` (npm-global CLI) | `%DSH_HOME%\profiles\web` | `dsh plugin --profile web add dsh-workbench-ecs` |
 > | **Desktop app** | `dsh-desktop-host` (the runtime bundled in Electron) | `%DSH_HOME%\profiles\desktop` | `dsh plugin --profile desktop add dsh-workbench-ecs` |
 >
-> Run both commands to cover both. The desktop side is **still the web surface** (it bundles `dsh-web-app`, and the client module system only accepts `dsh.client.platform === "web"`), so one package and one `lib/client.js` serve both — but the **profiles are not shared**: if you only installed into the web profile, the desktop app will not load the plugin at all (no tools, no settings tab).
+> Run both commands to cover both. The desktop side is **still the web surface** (it bundles `dsh-web-app`, and the client module system only accepts `dsh.client.platform === "web"`), so one package and one `lib/client.js` serve both — but the **profiles are not shared**: if you only installed into the web profile, the desktop app will not load the plugin at all (no tools, no sidebar panel).
 
 ### Prerequisites
 
 - Node.js ≥ 20 (DSH 0.3 itself requires Node.js `^24.22.3 || >=26.13.1`), with the target host running (`dsh web`, or the DeepSeek Harness desktop app);
 - The official Workbench CLI installed and authenticated **on the same machine** (see [Before first use](#before-first-use) below).
 
-### Version compatibility (v0.9.0+; DSH 0.3 support in v0.12.0)
+### Version compatibility (v0.9.0+; DSH 0.3 support in v0.12.0; minimum DSH 0.2.0-rc.2 since v0.13.0)
 
 When the host loads a bundle it applies a **version gate**: an own `engines.dsh` range decides alone (DSH 0.2.1-alpha.3+), and only without it does the host compare every `@deepseek-ai/dsh-*` entry in the package's `peerDependencies` against the running DSH version. A mismatch makes the host **silently skip the whole bundle** (the plugin never loads and nothing is reported). `engines.dsh` and the peer range therefore have to cover every runtime this package is verified against:
 
 | Host | Measured DSH runtime | This package's declaration |
 |---|---|---|
-| Browser `dsh web` | `0.1.1-rc.2` | `@deepseek-ai/dsh-tools: ^0.1.1-rc.2 \|\| ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
-| Desktop app | `0.2.0-rc.2` | same (plus `@deepseek-ai/cordis: >=4.0.1 <5.0.0`) |
-| Browser / desktop (v0.12.0+) | `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.1.1-rc.2 \|\| ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
+| Browser / desktop (v0.13.0+) | `0.2.0-rc.2` | `@deepseek-ai/dsh-tools: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` (plus `@deepseek-ai/cordis: >=4.0.4 <5.0.0`) |
+| Browser / desktop (v0.12.0+) | `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
 
 > v0.8.0 only knew `^0.1.1-rc.2`, which under semver means `>=0.1.1-rc.2 <0.2.0-0` — **0.2.0-rc.2 does not satisfy it**, so the desktop host skipped the entire bundle. v0.9.0 fixes that and turns the gate into a regression test (`test/compat.mjs`): if either runtime stops being covered, `npm test` fails. v0.12.0 adds `engines.dsh` and DSH 0.3 coverage, and asserts in `test/compat.mjs` that both declarations cover every measured runtime.
+>
+> **Minimum DSH 0.2.0-rc.2 since v0.13.0**: the panel entry moved to the sidebar's global-panel API (`sidebar.panellist` + `main` keyed slot). DSH 0.2 already provides those slots, DSH 0.1.1-rc.2 does not — stay on v0.12.0 for 0.1.x hosts.
+>
+> **The v0.14.0 Session-panel section needs DSH 0.3+**: it registers into the host's `conversation.session.panel.section` (the Session panel ships from DSH 0.3). On DSH 0.2 the section is skipped automatically; the sidebar entry, full-page panel and all 11 tools are unaffected.
 
 ### Install via the official dsh command
 
@@ -40,7 +43,7 @@ dsh plugin --profile web add dsh-workbench-ecs
 dsh plugin --profile desktop add dsh-workbench-ecs
 ```
 
-Afterwards the 11 tools are visible to the Agent and a **"Workbench ECS"** tab appears in the harness settings (gear icon).
+Afterwards the 11 tools are visible to the Agent and a **Workbench ECS** entry appears in the **left sidebar under New session** (alongside Plugins and Automations). Clicking it opens the panel in the main area — it is no longer a settings-dialog tab.
 
 - **`dsh web`**: restart `dsh web` when hot reload is unavailable;
 - **Desktop app**: the profile is read **once at process start** — **quit and reopen DeepSeek Harness**.
@@ -53,7 +56,7 @@ Afterwards the 11 tools are visible to the Agent and a **"Workbench ECS"** tab a
 ```bash
 # the desktop host uses 19387, `dsh web` uses 3080 — use whichever you run
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.9.0"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.14.0"}
 ```
 
 > On the desktop host (and any host with authentication on) a bare `curl` can return `401 unauthorized`: the host protects the whole site with a launch token plus a session cookie. That does **not** mean the plugin is missing — open the same URL from the **already signed-in page** to see the `health` JSON.
@@ -236,7 +239,7 @@ Add the plugin row to your Cordis composition instead (cordis.yml / cordis.patch
   name: dsh-workbench-ecs
 ```
 
-Note: the settings panel is only wired up by the `dsh` command (which uses the package's `dsh.bundle` layer and `dsh.client` declarations). Add the row to **each** profile you want it in — `%DSH_HOME%\profiles\web` for the browser, `%DSH_HOME%\profiles\desktop` for the desktop app.
+Note: the client half (the sidebar entry and panel page) is wired up by the `dsh` command through the package's `dsh.bundle` + `dsh.client` declarations, and requires the host's sidebar global-panel API (DSH ≥ 0.2). Add the row to **each** profile you want it in — `%DSH_HOME%\profiles\web` for the browser, `%DSH_HOME%\profiles\desktop` for the desktop app.
 
 ### Local development from a checkout
 

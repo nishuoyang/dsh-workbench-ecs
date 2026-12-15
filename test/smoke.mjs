@@ -1,8 +1,8 @@
 // ============================================================================
 // test/smoke.mjs —— 发布包冒烟测试
-// 验证: 模块导出 name/inject/apply, apply 注册全部 7 个工具,
+// 验证: 模块导出 name/inject/apply, apply 注册全部 11 个工具,
 //       每个工具契约(execute/output/render/parameters/必填参数)经 defineTool 校验,
-//       apply 同时注册设置页 RPC 路由 (/dsh-workbench-ecs 前缀),
+//       apply 同时注册面板 RPC 路由 (/dsh-workbench-ecs 前缀),
 //       静态 client bundle(lib/client.js) 与 package.json 声明一致,
 //       动态挂载 body(scripts/to-body.mjs 生成)与 lib 注册一致。
 // 运行: npm test  (需先 npm install)
@@ -10,6 +10,7 @@
 import assert from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
 import { name, inject, apply, checkRpcRequest } from '../lib/index.js'
+import { PLUGIN_VERSION } from '../lib/common.js'
 import { lintRunbook, parseRunbook, buildRunbookRun, collectParamNames, parseParamDeclarations } from '../lib/runbooks.js'
 import { planSteps } from '../lib/steps-engine.js'
 
@@ -177,9 +178,34 @@ const clientText = readFileSync(new URL('../lib/client.js', import.meta.url), 'u
 assert.ok(clientText.includes("window.__ModuleLoader__.load({"), 'client.js 应以 ModuleLoader 工厂注册')
 assert.ok(clientText.includes("id: 'dsh-workbench-ecs'"), 'client.js 应声明 id 为 dsh-workbench-ecs')
 assert.ok(clientText.includes("require('react')"), 'client.js 应 require react 种子')
-assert.ok(clientText.includes("exports.inject = ['slots']"), 'client.js 应注入 slots')
-assert.ok(clientText.includes("'settings.section'"), 'client.js 应注册设置页 section')
+assert.ok(clientText.includes("exports.inject = ['slots', 'layout']"), 'client.js 应注入 slots 与 layout')
+assert.ok(clientText.includes("'sidebar.panellist'"), 'client.js 应注册左侧栏全局面板入口')
+assert.ok(clientText.includes("name: 'sidebar.panellist'") && clientText.includes("id: 'workbench-ecs'"), '侧栏入口应为 sidebar.panellist / workbench-ecs')
+assert.ok(clientText.includes("name: 'main'") && clientText.includes("key: 'workbench-ecs'"), 'main keyed slot 应使用同一个 id')
+assert.ok(clientText.includes('order: 20') && clientText.includes("label: 'Workbench ECS'"), '侧栏入口应带 order 20 与 Workbench ECS 标签')
+assert.ok(clientText.includes("'conversation.session.panel.section'"), 'client.js 应向宿主会话面板贡献 Workbench ECS 分栏')
+assert.ok(clientText.includes("name: 'conversation.session.panel.section', id: 'workbench-ecs', order: 20, label: 'Workbench ECS'"), '会话面板分栏应使用 workbench-ecs / order 20')
+assert.ok(clientText.includes("rpc('plugin-info'") && clientText.includes('SP_POLL_MS = 1000'), '会话面板分栏应读取 plugin-info 并每秒刷新')
+assert.ok(clientText.includes('SP_TOOL_PREVIEW = 3'), '会话面板分栏默认预览 3 个工具')
+assert.ok(clientText.includes("'打开完整面板'") && clientText.includes("'显示全部 '") && clientText.includes('本次加载调用 '), '会话面板分栏应提供展开工具、打开完整面板入口, 并明确计数口径为本次加载')
+assert.ok(clientText.includes('.wbecs-sp-tool') && clientText.includes('var(--dsw-alias-label-primary'), '会话面板分栏样式应只用宿主语义令牌')
+assert.ok(!clientText.includes("'settings.section'"), 'client.js 不应再注册 settings.section(入口已移到左侧栏)')
+assert.ok(!clientText.includes('data-wbecs-wide') && !clientText.includes('--wbecs-dlg-w'), '旧设置弹窗加宽逻辑应已移除')
+assert.ok(clientText.includes('.wbecs-page-scroll') && clientText.includes('.wbecs-page-inner'), '面板应作为整页渲染(自带滚动容器)')
+// 回归守卫: 三个 fixed 弹窗不能落在带 container-type/overflow:hidden 的页面容器里, 否则会被挤窄的主栏裁切、遮罩也盖不住侧栏
+assert.ok(!/\.wbecs-panel\{[^}]*container-type/.test(clientText), '.wbecs-panel 不得带 container-type(fixed 弹窗的包含块会变成面板)')
+assert.ok(!/\.wbecs-panel\{[^}]*overflow:hidden/.test(clientText), '.wbecs-panel 不得 overflow:hidden(fixed 弹窗会被裁切)')
+assert.ok(/\.wbecs-page\{[^}]*container-type:inline-size/.test(clientText), '容器查询应挂在页面内容容器 .wbecs-page 上')
+assert.ok(/\.wbecs-page\{[^}]*overflow:hidden/.test(clientText), '页面内容滚动裁剪应留在 .wbecs-page 内')
+assert.ok(!clientText.includes("className: 'wbecs-panel wbecs-page'"), '根节点应把弹窗放在 .wbecs-page 之外')
+assert.ok(clientText.includes("role: 'dialog'") && clientText.includes("'aria-modal': 'true'"), '三个弹窗应带 dialog 语义')
+assert.ok(clientText.includes("window.addEventListener('keydown', onKeyDown)"), '弹窗应支持 Esc 关闭')
+assert.ok(clientText.includes("role: 'tablist'") && clientText.includes("role: 'tab'") && clientText.includes("'aria-selected'"), '标签栏应带 tablist/tab 语义')
 assert.ok(clientText.includes("/dsh-workbench-ecs/rpc"), 'client.js 应调用同源 RPC 路由')
+assert.ok(clientText.includes("rpc('plugin-info'") && clientText.includes("rpc('status'"), '会话面板分栏应读取 plugin-info 与 status RPC')
+const hostIndexText = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+assert.ok(hostIndexText.includes("case 'plugin-info': return sendJson(res, 200, pluginInfoFor(args))"), 'Host 端应提供 plugin-info RPC(会话面板分栏数据源)')
+assert.ok(hostIndexText.includes('createToolUsage') && hostIndexText.includes('TOOL_LABELS'), 'Host 端工具注册应接入会话级用量跟踪')
 assert.ok(clientText.includes('\\biptables\\s+-[FX]\\b'), 'client.js 预检应包含 iptables 规则(与 DANGEROUS_PATTERNS 对齐)')
 // 回归守卫: 头卡操作按钮不得因 15s 采样状态变化被挤到下一行(用户实测"闪到别处再弹回")
 assert.ok(/\.wbecs-hero-head\{[^}]*flex-wrap:nowrap/.test(clientText), '头卡左区/操作组必须同一行，禁止 flex-wrap')
@@ -189,6 +215,7 @@ assert.ok(!/series\.busy \? '采样中…' : '立即采样'/.test(clientText), '
 assert.ok(/\.wbecs-meta-time\{[^}]*position:relative/.test(clientText), '采样时间应固定在参数条，状态点用绝对定位不占布局宽度')
 assert.ok(!/className: 'wbecs-hero-sample-state'/.test(clientText), '不应再用 visibility 空槽位撑开头卡 id 行')
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+assert.equal(PLUGIN_VERSION, pkg.version, 'PLUGIN_VERSION(/health 返回值) 必须与 package.json.version 一致')
 assert.equal(pkg.dsh.client.platform, 'web', 'dsh.client.platform 应为 web')
 assert.equal(pkg.dsh.client.immediately, true, 'dsh.client.immediately 应为 true')
 assert.equal(pkg.exports['./client'], './lib/client.js', 'exports["./client"] 应指向 lib/client.js')
@@ -345,7 +372,7 @@ assert.ok(readFileSync(new URL('../templates/instances.json', import.meta.url), 
 }
 
 console.log('smoke OK: name =', name, '| tools =', Object.keys(EXPECTED).sort().join(', '))
-console.log('rpc OK: 设置页路由 /dsh-workbench-ecs 已注册 (' + routes[0].kind + ')')
+console.log('rpc OK: 面板路由 /dsh-workbench-ecs 已注册 (' + routes[0].kind + ')')
 console.log('client OK: lib/client.js 工厂结构与 package.json dsh.client/bundle 声明一致')
 console.log('body OK: 动态挂载 body 语法合法且与 lib 注册一致 (' + bodyText.split('\n').length + ' 行)')
 console.log('body 完整性 OK: 本地共享模块均已拼入 (' + [...localModules].sort().join(', ') + ')')
@@ -354,7 +381,11 @@ console.log('body 完整性 OK: 本地共享模块均已拼入 (' + [...localMod
 {
   const registrations = []
   globalThis.window = { __ModuleLoader__: { load(reg) { registrations.push(reg) } } }
-  const fakeReact = { createElement() { return {} } }
+  const fakeReact = {
+    createElement(type, props) {
+      return { type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) }
+    },
+  }
   const styleTag = { textContent: '', removed: false, parentNode: { removeChild(node) { node.removed = true } } }
   globalThis.document = {
     createElement(tag) {
@@ -372,27 +403,59 @@ console.log('body 完整性 OK: 本地共享模块均已拼入 (' + [...localMod
     return fakeReact
   })
   assert.equal(plugin.name, 'dsh-workbench-ecs', 'client 插件 name 应为 dsh-workbench-ecs')
-  assert.deepEqual(plugin.inject, ['slots'], 'client 插件应注入 slots')
-  let registered = null
+  assert.deepEqual(plugin.inject, ['slots', 'layout'], 'client 插件应注入 slots 与 layout')
+  const injectedSlots = []
+  const slotRegistrations = []
+  const selectedPanels = []
   let effectDisposer = null
   const clientCtx = {
     slots: {
-      inject(_slot, fn) { registered = fn() },
+      inject(slot, fn) {
+        injectedSlots.push(slot)
+        return fn()
+      },
     },
+    layout: { selectPanel(id) { selectedPanels.push(id) } },
     effect(fn) { effectDisposer = fn(); return effectDisposer },
   }
-  // slots.register + 组件捕获
+  // slots.register + 组件捕获: 入口注册走宿主全局面板契约, 不再触碰设置弹窗
   clientCtx.slots.register = function (options, component) {
-    assert.equal(options.name, 'settings.section', '应注册 settings.section')
-    assert.equal(options.id, 'workbench-ecs', 'section id 应为 workbench-ecs')
-    assert.ok(typeof component === 'function', 'section 组件应为函数')
+    slotRegistrations.push({ options, component })
     return () => { /* dispose */ }
   }
   plugin.apply(clientCtx)
   assert.ok(styleTag.textContent.includes('.wbecs-panel'), 'style 标签应写入面板 CSS')
   assert.equal(styleTag.removed, false, '卸载前 style 标签应保留')
+  assert.deepEqual(injectedSlots.slice().sort(), ['conversation.session.panel.section', 'main', 'sidebar.panellist'], '应注入 main(页面)、sidebar.panellist(侧栏入口)与 conversation.session.panel.section(会话面板分栏)')
+  assert.equal(slotRegistrations.length, 3, '应恰好注册 main、sidebar.panellist 与会话面板分栏三个 slot 条目')
+  const mainReg = slotRegistrations.find((r) => r.options.name === 'main')
+  const navReg = slotRegistrations.find((r) => r.options.name === 'sidebar.panellist')
+  const sectionReg = slotRegistrations.find((r) => r.options.name === 'conversation.session.panel.section')
+  assert.ok(mainReg !== undefined, '应注册 main keyed slot')
+  assert.ok(navReg !== undefined, '应注册 sidebar.panellist 入口')
+  assert.ok(sectionReg !== undefined, '应注册 conversation.session.panel.section 分栏')
+  assert.equal(mainReg.options.key, 'workbench-ecs', 'main key 应为 workbench-ecs')
+  assert.equal(navReg.options.id, 'workbench-ecs', '侧栏入口 id 应与 main key 相同')
+  assert.equal(navReg.options.order, 20, '侧栏入口应排在官方插件(0)与自动化任务(10)之后')
+  assert.equal(navReg.options.label, 'Workbench ECS', '侧栏入口标签应为 Workbench ECS')
+  assert.equal(sectionReg.options.id, 'workbench-ecs', '会话面板分栏 id 应为 workbench-ecs')
+  assert.equal(sectionReg.options.order, 20, '会话面板分栏应排在 Environment(0) 与 Context(10) 之后')
+  assert.equal(sectionReg.options.label, 'Workbench ECS', '会话面板分栏标题应为 Workbench ECS')
+  assert.equal(typeof sectionReg.options.inject, 'function', '会话面板分栏应通过 inject 提供打开面板回调')
+  const sectionInjected = sectionReg.options.inject()
+  assert.equal(typeof sectionInjected.openPanel, 'function', 'inject 应提供 openPanel')
+  sectionInjected.openPanel()
+  assert.deepEqual(selectedPanels, ['workbench-ecs'], 'openPanel 应切换到 workbench-ecs 主面板')
+  assert.equal(typeof mainReg.component, 'function', 'main 页面组件应为函数')
+  assert.equal(typeof navReg.component, 'function', '侧栏入口图标组件应为函数')
+  assert.equal(typeof sectionReg.component, 'function', '会话面板分栏组件应为函数')
+  const iconEl = navReg.component({ size: 18, active: true })
+  assert.equal(iconEl.type, 'svg', '侧栏图标应为内联 svg')
+  assert.equal(iconEl.props.width, 18, '图标宽度应跟随宿主传入的 size')
+  assert.equal(iconEl.props.height, 18, '图标高度应跟随宿主传入的 size')
+  assert.equal(iconEl.props['aria-hidden'], 'true', '图标应对读屏隐藏(标签由侧栏按钮承载)')
+  assert.equal(iconEl.props.stroke, 'currentColor', '图标应继承侧栏文字颜色')
   effectDisposer()
   assert.equal(styleTag.removed, true, 'effect 清理应移除 style 标签')
-  assert.ok(registered !== undefined, 'slots.inject 回调应可用')
-  console.log('client runtime OK: 工厂可执行, 设置页 section 注册成功, style 生命周期干净')
+  console.log('client runtime OK: 侧栏入口 + main 页面 + 会话面板分栏注册成功, 图标自绘, 打开面板回调与 style 生命周期干净')
 }

@@ -1,6 +1,6 @@
 # dsh-workbench-ecs
 
-> v0.12.0 · MIT License
+> v0.14.0 · MIT License
 
 [![CI](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml/badge.svg)](https://github.com/nishuoyang/dsh-workbench-ecs/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/dsh-workbench-ecs?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-workbench-ecs)
@@ -14,26 +14,33 @@
 
 > A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (Cordis) plugin that lets the Agent control remote Alibaba Cloud ECS instances through the local Workbench CLI.
 
-It drives the official Alibaba Cloud [Workbench CLI](https://help.aliyun.com/en/ecs/user-guide/use-workbench-cli-to-manage-ecs-instances) locally and ships **11 agent-native tools** (`ecs_find` / `ecs_list` / `ecs_exec` / `ecs_log` / `ecs_upload` / `ecs_download` / `ecs_diagnose` / `ecs_deploy` / `ecs_runbook` / `ecs_snapshot` / `ecs_session`), covering the full *find → list → diagnose → execute → upload → restart → verify → snapshot check* loop, plus a visual settings panel. Instances are reached through the Workbench backend channel, so **no public IP is needed**; destructive commands go through the Harness approval guard and are rejected unless explicitly allowed (fail closed).
+It drives the official Alibaba Cloud [Workbench CLI](https://help.aliyun.com/en/ecs/user-guide/use-workbench-cli-to-manage-ecs-instances) locally and ships **11 agent-native tools** (`ecs_find` / `ecs_list` / `ecs_exec` / `ecs_log` / `ecs_upload` / `ecs_download` / `ecs_diagnose` / `ecs_deploy` / `ecs_runbook` / `ecs_snapshot` / `ecs_session`), covering the full *find → list → diagnose → execute → upload → restart → verify → snapshot check* loop, plus a cloud-console panel pinned in the left sidebar and a **Workbench ECS** section inside the host Session panel pop-up. Instances are reached through the Workbench backend channel, so **no public IP is needed**; destructive commands go through the Harness approval guard and are rejected unless explicitly allowed (fail closed).
 
 ## Features
 
 > Only the highlights here; the **complete list** is in [Complete feature list](docs/en/features.md), and parameter-level details are in the [tools reference](docs/en/tools.md).
 
-- **Runs on both surfaces** (v0.9.0+): the browser surface (`dsh web`) and the DeepSeek Harness desktop app (`dsh-desktop-host`) — one package, one `lib/client.js`; the settings tab and all 11 tools appear on both. `engines.dsh` and the peer range cover DSH 0.1 / 0.2 / 0.3 (including 0.3.0-rc.1+), locked in by `test/compat.mjs`
+- **Runs on both surfaces** (v0.9.0+): the browser surface (`dsh web`) and the DeepSeek Harness desktop app (`dsh-desktop-host`) — one package, one `lib/client.js`; the sidebar panel entry and all 11 tools appear on both. `engines.dsh` and the peer range cover DSH 0.2 / 0.3 (including 0.2.0-rc.2 and 0.3.0-rc.1+; minimum 0.2 since v0.13.0; the Session-panel section needs DSH 0.3+), locked in by `test/compat.mjs`
 - **No public IP required**: tools run the local `workbench` command and reach instances through the Alibaba Cloud Workbench backend; `upload` / `download` relay through OSS
 - **Zero-escaping script delivery** (v0.4.0+): `ecs_exec { script }` base64-delivers the body to a remote file and executes it, never through a shell quoting layer — nested quotes, Chinese text, `$`, backticks and heredocs all work untouched; bodies over 16KB are chunked and byte-verified
 - **Guarded deployment** (v0.6.0+): `ecs_deploy { steps }` expresses "upload → run → assert → read log" as one call; `assert` states exactly which check failed, what was expected and what happened; `dry_run` previews, `from_step` resumes
 - **Release snapshots** (v0.8.0+): `ecs_snapshot` makes "rollback point before + difference check after" a first-class tool — read-only collection written to `.dsh/workbench-ecs/snapshots/<name>.json` in the workspace, diffable / committable / greppable
 - **Failures you can attribute** (v0.7.0+): remote timeouts settle to `exit_code: 124` (the CLI's JSON claims 0); guard rejections are explained in four distinct cases (no approval service / `never` policy / user rejected / no responder); upload failures say the problem is the "machine → OSS" hop, not the target instance
 - **Long tasks and pseudo-sessions** (v0.5.0+): `detach` starts a remote `nohup` job and returns `job_id` / `log_path` immediately without holding the instance; `session_id` carries `cd`/`export` across calls
-- **Visual settings panel (cloud-console layout)**: while the panel is mounted the settings dialog widens to the right (left edge pinned, no collapse button); instance hero card plus CPU / memory / disk / network metric tiles with sparkline curves; tabs for *Basic info · Monitoring · Remote command · Deploy & runbooks · Sessions · Timeline*. CLI status, instance browser, one-click diagnostics with disk & memory gauges and the guarded deploy wizard are all kept — auto-adapts to light/dark
+- **Left-sidebar cloud-console panel (moved to the sidebar in v0.13.0)**: click **Workbench ECS** under *New session* in the left sidebar to open a full page in the main area (alongside *Plugins* and *Automations*; the old settings-dialog tab is gone) without disturbing the current Session; collapsed presentation, tooltips and the narrow-screen drawer all follow the host sidebar's own behavior. Instance hero card plus CPU / memory / disk / network metric tiles with sparkline curves; tabs for *Basic info · Monitoring · Remote command · Deploy & runbooks · Sessions · Timeline*. CLI status, instance browser, one-click diagnostics with disk & memory gauges and the guarded deploy wizard are all kept — auto-adapts to light/dark
+- **Session-panel section (v0.14.0+, requires DSH 0.3+)**: open the host Session panel pop-up from the conversation header (the one holding Environment, dsh-context's Context and Subagents) and its **Workbench ECS** section shows CLI / version / daemon / profile status, all 11 tools with **per-session call counts and running state** (refreshed about every second, three tools previewed, expandable to all), plus an *Open full panel* action. Call counts are tracked in host memory per Session since the current plugin load and reset when DSH restarts or the plugin reloads
 
-## Settings panel preview
+## Panel preview
 
-![Workbench ECS settings panel (cloud-console layout)](docs/images/settings-panel.png)
+![Workbench ECS sidebar panel (cloud-console layout)](docs/images/workbench-panel.png)
 
-> The v0.11.0 cloud-console layout: instance hero card + CPU / memory / disk / network metric tiles + metadata strip. All six action buttons stay on one right-aligned row; sampling state is shown by a small dot so nothing shifts around.
+> The v0.13.0 sidebar entry and full-page layout: open it under *New session*, and the main area shows the instance hero card + CPU / memory / disk / network metric tiles + metadata strip. On wide layouts all six action buttons stay on one right-aligned row; sampling state is shown by a small dot so nothing shifts around. (The illustrative screenshot uses the dark theme; the workspace/session list in the sidebar is redacted.)
+
+## Session panel preview
+
+![Workbench ECS section in the host Session panel](docs/images/session-panel.png)
+
+> The v0.14.0 Session-panel section: it appears in the same pop-up as the built-in Environment section and dsh-context's Context. Here `ecs_list` has been called once in this Session, so it sorts to the top of the tool list with its count; the other tools follow in registration order. Expanding shows all 11 tools. (Captured on DSH 0.3.0-rc.2, dark theme.)
 
 ## Quick start
 
@@ -71,7 +78,7 @@ Restart the host afterwards (the desktop app reads its profile only at process s
 ```bash
 # the desktop host uses 19387, `dsh web` uses 3080 — use whichever you run
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.12.0"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.14.0"}
 ```
 
 Then ask the agent to call:
@@ -114,9 +121,9 @@ A "502 triage -> deploy dry-run" session looks like this (read-only guard, scrip
 
 | Doc | Contents |
 |---|---|
-| [Complete feature list](docs/en/features.md) | All 30 feature notes verbatim, with the version and reasoning behind each |
+| [Complete feature list](docs/en/features.md) | All 33 feature notes verbatim, with the version and reasoning behind each |
 | [Installation & credentials](docs/en/getting-started.md) | Workbench CLI install, all five credential modes, least-privilege RAM policy, multiple profiles, manual install, local development |
-| [Usage guide](docs/en/usage-guide.md) | Settings panel, how it works, project-level instance anchors (`instances.json`), production fix loop |
+| [Usage guide](docs/en/usage-guide.md) | Left-sidebar Workbench ECS panel, Session-panel pop-up and tool usage, how it works, project-level instance anchors (`instances.json`), production fix loop |
 | [Tools reference](docs/en/tools.md) | Every tool's parameters and results, built-in runbook templates, snapshots and diffs |
 | [Safety & troubleshooting](docs/en/safety-and-troubleshooting.md) | Approval guard, read-only guard, exit-code semantics, common issues |
 | [Development & release](docs/en/development.md) | Local debugging, test matrix, release flow and the traps hit along the way |
@@ -132,7 +139,8 @@ A "502 triage -> deploy dry-run" session looks like this (read-only guard, scrip
 | Item | Requirement |
 |---|---|
 | Node.js | ≥ 20 (DSH 0.3 itself requires `^24.22.3 \|\| >=26.13.1`) |
-| Host | `dsh web` or the DeepSeek Harness desktop app — install the plugin into **each** profile separately |
+| DSH host | ≥ `0.2.0-rc.2` (since v0.13.0; the Session-panel section needs `0.3.0-rc.1+`; stay on v0.12.0 for 0.1.x) |
+| Host surface | `dsh web` or the DeepSeek Harness desktop app — install the plugin into **each** profile separately |
 | Workbench CLI | On the **same machine** as the plugin, with credentials configured |
 | Target instance | Linux only (Workbench CLI connects over SSH; Windows instances are unsupported) with the Cloud Assistant agent running |
 | Network | The local machine reaches `*.aliyuncs.com` and the Workbench backend WebSocket; upload/download also need the instance to reach its regional OSS internal endpoint |

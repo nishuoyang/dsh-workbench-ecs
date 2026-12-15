@@ -5,10 +5,13 @@
 # 或 bundles 层均可)。
 #
 # 该行处于 host 平面: 随 dsh web 启动即挂载 ——
-#   * 注册 7 个模型可见工具 (ecs_list / ecs_exec / ecs_upload / ecs_download /
-#     ecs_diagnose / ecs_deploy / ecs_session);
-#   * 注册设置页同源 RPC 路由 /dsh-workbench-ecs/*;
-#   * 浏览器半 (lib/client.js) 在设置页出现「Workbench ECS」选项卡。
+#   * 注册 11 个模型可见工具 (ecs_find / ecs_list / ecs_exec / ecs_log / ecs_upload /
+#     ecs_download / ecs_diagnose / ecs_deploy / ecs_runbook / ecs_snapshot / ecs_session);
+#   * 注册面板同源 RPC 路由 /dsh-workbench-ecs/*;
+#   * 浏览器半 (lib/client.js, v0.13.0+) 在左侧栏「新会话」下方注册「Workbench ECS」
+#     入口 (sidebar.panellist) 与主内容区整页 (main keyed slot), 需 DSH >= 0.2;
+#   * v0.14.0+ 向宿主会话面板贡献「Workbench ECS」分栏 (conversation.session.panel.section,
+#     需 DSH >= 0.3), 经 plugin-info RPC 展示 CLI 状态与本会话工具调用/运行中计数。
 - insert:
     - id: workbench-ecs
       name: dsh-workbench-ecs
