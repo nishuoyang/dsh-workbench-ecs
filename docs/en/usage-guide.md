@@ -37,16 +37,18 @@ The **Session panel** is a built-in DSH 0.3+ pop-up opened from the conversation
 
 ## How it works
 
-This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`) and the desktop app (`dsh-desktop-host`) on DSH 0.2 / 0.3 (minimum 0.2.0-rc.2 since v0.13.0) — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
+This package is a DSH **static two-half plugin**, composed into a DSH profile as a **bundle layer**. It works on **both hosts** — the browser surface (`dsh web`) and the desktop app (`dsh-desktop-host`) on DSH 0.2 / 0.3 / 0.4 (minimum 0.2.0-rc.2 since v0.13.0; DSH 0.4 supported since v0.15.0) — because the desktop host serves the same web surface and filters client halves with the same `dsh.client.platform === "web"` rule:
 
 | Half | File | Responsibility |
 |---|---|---|
 | Host half (Node) | `lib/index.js` | Registers the 11 model tools with `tools`, and same-origin routes `/dsh-workbench-ecs/health` & `/dsh-workbench-ecs/rpc` with `webServer`; the panel RPC runs the local CLI through `subprocess` (shared `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook mechanism in `lib/runbooks.js`, cross-region search in `lib/regions.js`, instance anchors in `lib/anchors.js`, release snapshots in `lib/snapshots.js` (v0.8.0+)); since v0.14.0 `lib/tool-usage.js` counts calls and in-flight runs per Session at the tool execute wrapper and serves them to the Session-panel section through the `plugin-info` RPC |
 | Browser half | `lib/client.js` | Single-file client bundle (`window.__ModuleLoader__` factory form): registers the "Workbench ECS" sidebar entry (icon + label) in `sidebar.panellist` and the matching full page under the `main` keyed slot (v0.13.0+), plus the same-id Session-panel section in `conversation.session.panel.section` (v0.14.0+, DSH 0.3+); talks to the host over the same-origin RPC route and uses the injected `layout` service to switch to the full page |
 | Composition | `cordis.patch.yml` | `dsh.bundle` patch: inserts the plugin row into the profile composition — active when either host boots that profile, and picked up automatically by `dsh plugin --profile <web\|desktop> add` |
-| Compatibility guard | `test/compat.mjs` | Asserts `engines.dsh` (preferred since DSH 0.2.1-alpha.3) and the `peerDependencies` range cover every runtime this package is verified against (`0.2.x` + `0.3.0-rc.1/rc.2`; minimum 0.2.0-rc.2 since v0.13.0, because DSH 0.1.1-rc.2 has no sidebar global-panel API), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+, DSH 0.3 from v0.12.0; the v0.14.0 Session-panel section additionally needs DSH 0.3+) |
+| Compatibility guard | `test/compat.mjs` | Asserts `engines.dsh` (preferred since DSH 0.2.1-alpha.3) and the `peerDependencies` range cover every runtime this package is verified against (`0.2.x` + `0.3.0-rc.1/rc.2` + `0.4.0-rc.1`; minimum 0.2.0-rc.2 since v0.13.0, because DSH 0.1.1-rc.2 has no sidebar global-panel API), because an uncovered runtime makes the host **silently skip the whole bundle**; then re-checks all 11 tool definitions with the real `@deepseek-ai/dsh-tools` kernel (v0.9.0+, DSH 0.3 from v0.12.0, DSH 0.4 from v0.15.0; the v0.14.0 Session-panel section additionally needs DSH 0.3+) |
 
 Zero build on both ends: `lib/client.js` is a hand-written single-file bundle, no bundler required; the same `lib/` sources can also be mounted as a temporary dynamic body (`npm run build:body`).
+
+Since DSH 0.4 the Cordis timer service key is `std:timer` (`ctx.timer` was removed); this package reads `std:timer` first, still accepts the legacy `timer`, and falls back to the host timer when neither is available (v0.15.0).
 
 ## Project-level instance anchors: `instances.json` (v0.7.0+)
 

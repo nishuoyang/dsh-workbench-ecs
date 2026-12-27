@@ -17,7 +17,7 @@ import {
   checkWriteCommand, guardReadOnly, resolveTimeout, buildScriptDelivery, resolveWorkbenchCli,
   localSha256, remoteSha256, SCRIPT_INLINE_LIMIT_BYTES, SCRIPT_CHUNK_BYTES, TIMEOUT_MAX_SECONDS,
   resolveWorkspaceRoot, sessionOf,
-  buildLogReadCommand, parseLogRead, buildDetachLaunch, parseDetachPid, hasLocalTimer, delay,
+  buildLogReadCommand, parseLogRead, buildDetachLaunch, parseDetachPid, timerOf, hasLocalTimer, delay,
   splitLocalPath, buildTarCreateArgv, buildArchiveExtractScript, parseArchiveEntries,
   runWithConcurrency,
   scanWriteCommands, inspectReadOnly, guardDestructiveCommand, remoteResultOf, timeoutAdvice,
@@ -382,6 +382,48 @@ await runAsync('delay/hasLocalTimer: 本机 Node 环境可用', async () => {
   const t0 = Date.now()
   await delay(undefined, 20)
   assert.ok(Date.now() - t0 >= 15, 'delay 应实际等待')
+})
+
+await runAsync('delay/hasLocalTimer: DSH 0.4 的 std:timer 优先, 旧 timer 仍兼容', async () => {
+  const calls = []
+  const modernTimer = {
+    timeout(ms) { calls.push(['std', ms]); return Promise.resolve('modern') },
+  }
+  const legacyTimer = {
+    timeout(ms) { calls.push(['legacy', ms]); return Promise.resolve('legacy') },
+  }
+  const getCalls = []
+  const ctxModern = {
+    get(name) {
+      getCalls.push(name)
+      if (name === 'std:timer') return modernTimer
+      if (name === 'timer') return legacyTimer
+      return undefined
+    },
+  }
+  assert.equal(timerOf(ctxModern), modernTimer, '0.4 宿主应解析到 std:timer')
+  assert.equal(hasLocalTimer(ctxModern), true)
+  assert.equal(await delay(ctxModern, 123), 'modern')
+  assert.deepEqual(calls, [['std', 123]], '0.4 宿主不应回落到旧 timer')
+  assert.ok(getCalls.length > 0 && getCalls.every((name) => name === 'std:timer'),
+    '解析到 std:timer 后不应再查询旧键, 实际查询: ' + getCalls.join(','))
+
+  const ctxLegacy = { get: (name) => (name === 'timer' ? legacyTimer : undefined) }
+  assert.equal(timerOf(ctxLegacy), legacyTimer, '0.2/0.3 宿主应继续解析到 timer')
+  assert.equal(hasLocalTimer(ctxLegacy), true)
+  assert.equal(await delay(ctxLegacy, 45), 'legacy')
+  assert.deepEqual(calls, [['std', 123], ['legacy', 45]])
+
+  const ctxNone = { get: () => undefined }
+  assert.equal(timerOf(ctxNone), undefined)
+  assert.equal(hasLocalTimer(ctxNone), true, '没有 timer 服务时应回落到本机 setTimeout')
+  const t0 = Date.now()
+  await delay(ctxNone, 15)
+  assert.ok(Date.now() - t0 >= 10, '回落路径应实际等待')
+
+  const broken = { get: (name) => (name === 'std:timer' ? { timeout: 'not-a-function' } : undefined) }
+  assert.equal(timerOf(broken), undefined, '缺少 timeout 方法的服务应被忽略')
+  await delay(broken, 5)
 })
 
 // ---- 伪会话(S3) ----

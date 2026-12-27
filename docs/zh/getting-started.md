@@ -15,23 +15,25 @@
 
 ### 前置要求
 
-- Node.js ≥ 20(DSH 0.3 自身要求 Node.js `^24.22.3 || >=26.13.1`), 且目标宿主正在运行(`dsh web`, 或 DeepSeek Harness 桌面应用);
+- Node.js ≥ 20(DSH 0.3 / 0.4 自身要求 Node.js `^24.22.3 || >=26.13.1`), 且目标宿主正在运行(`dsh web`, 或 DeepSeek Harness 桌面应用);
 - **与本插件同一台机器**上安装并配置好官方 Workbench CLI(见下文「使用前准备」)。
 
-### 版本兼容(v0.9.0+; DSH 0.3 适配见 v0.12.0; v0.13.0 起最低 DSH 0.2.0-rc.2)
+### 版本兼容(v0.9.0+; DSH 0.3 适配见 v0.12.0; DSH 0.4 适配见 v0.15.0; v0.13.0 起最低 DSH 0.2.0-rc.2)
 
 DSH 宿主在加载 bundle 时会做一次**版本闸门**检查: 包里声明了 `engines.dsh` 就只认它(DSH 0.2.1-alpha.3+), 否则才逐个比对 `peerDependencies` 里的 `@deepseek-ai/dsh-*`。不满足会把**整个 bundle 静默跳过**(插件一行都不加载, 也不报错)。因此本包的 `engines.dsh` 与 peer 区间都必须覆盖所有已验证的运行时:
 
 | 宿主 | 实测 DSH 运行时 | 本包声明 |
 |---|---|---|
-| 浏览器 / 桌面(v0.13.0+) | `0.2.0-rc.2` | `@deepseek-ai/dsh-tools: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1`(另加 `@deepseek-ai/cordis: >=4.0.4 <5.0.0`) |
-| 浏览器 / 桌面(v0.12.0+) | `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
+| 浏览器 / 桌面(v0.15.0+) | `0.2.0-rc.2` / `0.3.0-rc.1` / `0.3.0-rc.2` / `0.4.0-rc.1` | `engines.dsh: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`; `@deepseek-ai/dsh-tools` 同区间(另加 `@deepseek-ai/cordis: >=4.0.4 <5.0.0`) |
+| 浏览器 / 桌面(v0.12.0–v0.14.0) | `0.2.0-rc.2` / `0.3.0-rc.1` / `0.3.0-rc.2` | `engines.dsh: ^0.2.0-rc.2 \|\| ^0.3.0-rc.1` |
 
 > v0.8.0 只知道 `^0.1.1-rc.2`, 而它在 semver 下等于 `>=0.1.1-rc.2 <0.2.0-0` —— **0.2.0-rc.2 不满足**, 于是桌面端会静默跳过整个 bundle。v0.9.0 修掉了这一点, 并用 `test/compat.mjs` 把这条闸门变成回归项(任何一端不被覆盖, `npm test` 就会红)。v0.12.0 增加 `engines.dsh` 与 DSH 0.3 覆盖, 同步在 `test/compat.mjs` 里断言两套声明都覆盖每个已实测运行时。
 >
 > **v0.13.0 起最低支持 DSH 0.2.0-rc.2**: 面板入口改为左侧栏全局面板(`sidebar.panellist` + `main` keyed slot), 这套接口在 DSH 0.2 已存在, 但 0.1.1-rc.2 没有 —— 0.1.x 宿主请继续使用 v0.12.0。
 >
 > **v0.14.0 的会话面板分栏需要 DSH 0.3+**: 它注册到宿主 `conversation.session.panel.section`(Session panel 自 DSH 0.3 才提供)。在 DSH 0.2 上该分栏自动跳过, 左侧栏入口、整页面板与 11 个工具不受影响。
+>
+> **v0.15.0 适配 DSH 0.4**: DSH 0.4 将 timer 服务键改为 `std:timer`(`ctx.timer` 已移除)。本包改为优先解析 `std:timer`, 继续兼容旧 `timer`, 两者都不可用时回落本机定时器; `engines.dsh` 与 peer 区间同步加入 `^0.4.0-rc.1`, 并用 0.4.0-rc.1 的 `@deepseek-ai/dsh-tools` 内核复核 11 个工具定义。
 
 ### 官方 dsh 命令一键安装
 
@@ -56,7 +58,7 @@ dsh plugin --profile desktop add dsh-workbench-ecs
 ```bash
 # 桌面端默认 19387, dsh web 默认 3080 —— 按你实际用的那个改端口
 curl -s http://127.0.0.1:19387/dsh-workbench-ecs/health
-# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.14.0"}
+# => {"ok":true,"plugin":"dsh-workbench-ecs","version":"0.15.0"}
 ```
 
 > 桌面端/鉴权开启的宿主上, 直接 curl 可能返回 `401 unauthorized`(宿主用启动令牌 + 会话 Cookie 保护整站)。这不代表插件没装 —— 在**已登录的页面**里访问同一个地址即可看到 `health` JSON。

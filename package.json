@@ -1,6 +1,6 @@
 {
   "name": "dsh-workbench-ecs",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "DeepSeek Harness (Cordis) plugin: control Alibaba Cloud ECS instances through the local Workbench CLI — 11 model tools plus a sidebar cloud-console panel and a Session-panel summary with per-session tool usage",
   "type": "module",
   "main": "lib/index.js",
@@ -58,14 +58,14 @@
   ],
   "engines": {
     "node": ">=18",
-    "dsh": "^0.2.0-rc.2 || ^0.3.0-rc.1"
+    "dsh": "^0.2.0-rc.2 || ^0.3.0-rc.1 || ^0.4.0-rc.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2 || ^0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2 || ^0.3.0-rc.1 || ^0.4.0-rc.1",
     "@deepseek-ai/cordis": ">=4.0.4 <5.0.0"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1"
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.1"
   },
   "scripts": {
     "test": "node test/compat.mjs && node test/unit.mjs && node test/smoke.mjs",

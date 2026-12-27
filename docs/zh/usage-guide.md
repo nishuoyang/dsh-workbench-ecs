@@ -37,16 +37,18 @@ v0.13.0 起，入口位于左侧栏「新会话」下方的导航区（与「插
 
 ## 工作原理
 
-本包是 DSH **静态双半插件**, 以 **bundle 层** 编入 DSH profile 组合。它**两个宿主都能跑** —— 浏览器端(`dsh web`)与桌面应用(`dsh-desktop-host`)在 DSH 0.2 / 0.3 上均可加载(v0.13.0 起最低 DSH 0.2.0-rc.2): 桌面端服务的仍是同一个 web 面, 客户端半的筛选规则也一样(`dsh.client.platform === "web"`)。
+本包是 DSH **静态双半插件**, 以 **bundle 层** 编入 DSH profile 组合。它**两个宿主都能跑** —— 浏览器端(`dsh web`)与桌面应用(`dsh-desktop-host`)在 DSH 0.2 / 0.3 / 0.4 上均可加载(v0.13.0 起最低 DSH 0.2.0-rc.2; v0.15.0 起适配 DSH 0.4): 桌面端服务的仍是同一个 web 面, 客户端半的筛选规则也一样(`dsh.client.platform === "web"`)。
 
 | 半 | 文件 | 职责 |
 |---|---|---|
 | Host 半(Node) | `lib/index.js` | 通过 `tools` 注册 11 个模型工具; 通过 `webServer` 注册同源路由 `/dsh-workbench-ecs/health` 与 `/dsh-workbench-ecs/rpc`; 面板 RPC 经 `subprocess` 执行本机 CLI(共享 `lib/common.js` / `lib/settings-api.js` / `lib/steps-engine.js`; runbook 机制在 `lib/runbooks.js`, 跨地域检索在 `lib/regions.js`, 实例锚点在 `lib/anchors.js`, 发布快照在 `lib/snapshots.js`(v0.8.0+)); v0.14.0 起 `lib/tool-usage.js` 在工具执行包装层按会话统计调用/运行中数量, 由 `plugin-info` RPC 提供给会话面板分栏 |
 | 浏览器半 | `lib/client.js` | 单文件 client bundle(`window.__ModuleLoader__` 工厂形式): 在 `sidebar.panellist` 注册「Workbench ECS」左侧栏入口(图标 + 标签), 在 `main` keyed slot 注册同 id 的整页(v0.13.0+), 并在 `conversation.session.panel.section` 注册同 id 的会话面板分栏(v0.14.0+, DSH 0.3+); 经同源 RPC 路由与 Host 通信, 通过注入的 `layout` 服务切换到整页面板 |
 | 组合层 | `cordis.patch.yml` | `dsh.bundle` patch: 把插件行插入 profile 组合 —— 任一宿主启动该 profile 即生效, 由 `dsh plugin --profile <web\|desktop> add` 自动装载 |
-| 兼容性守卫 | `test/compat.mjs` | 断言 `engines.dsh`(DSH 0.2.1-alpha.3+ 优先读取)与 `peerDependencies` 区间覆盖**每一个**已实测的运行时(0.2.x + 0.3.0-rc.1/rc.2; v0.13.0 起最低 0.2.0-rc.2, 因为侧栏全局面板接口在 0.1.1-rc.2 中不存在)—— 不被覆盖的运行时会让宿主**静默跳过整个 bundle**; 随后用真 `@deepseek-ai/dsh-tools` 内核复核全部 11 个工具定义(v0.9.0+; v0.12.0 起覆盖 DSH 0.3; v0.14.0 的会话面板分栏另需 DSH 0.3+) |
+| 兼容性守卫 | `test/compat.mjs` | 断言 `engines.dsh`(DSH 0.2.1-alpha.3+ 优先读取)与 `peerDependencies` 区间覆盖**每一个**已实测的运行时(0.2.x + 0.3.0-rc.1/rc.2 + 0.4.0-rc.1; v0.13.0 起最低 0.2.0-rc.2, 因为侧栏全局面板接口在 0.1.1-rc.2 中不存在)—— 不被覆盖的运行时会让宿主**静默跳过整个 bundle**; 随后用真 `@deepseek-ai/dsh-tools` 内核复核全部 11 个工具定义(v0.9.0+; v0.12.0 起覆盖 DSH 0.3; v0.15.0 起覆盖 DSH 0.4; v0.14.0 的会话面板分栏另需 DSH 0.3+) |
 
 两端零构建: `lib/client.js` 为手写单文件 bundle, 无需打包器; 同一套 `lib/` 源码也可临时挂载为动态 body(`npm run build:body`)。
+
+DSH 0.4 起 Cordis timer 服务键改为 `std:timer`(`ctx.timer` 已移除); 本包优先读取 `std:timer`, 兼容旧版 `timer`, 两者都不可用时回落本机定时器(v0.15.0)。
 
 ## 项目级实例锚点 `instances.json`(v0.7.0+)
 

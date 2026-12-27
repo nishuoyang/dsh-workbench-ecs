@@ -16,6 +16,7 @@ npm run build:body   # 生成动态挂载用 body(与 lib/ 同源, 共享模块�
 - 源码结构: `lib/common.js`(共享层) · `lib/steps-engine.js`(编排引擎, 工具与面板共用) · `lib/runbooks.js`(跑书机制 + 静态校验) · `lib/snapshots.js`(发布快照机制, v0.8.0+) · `lib/regions.js`(公共地域清单与跨地域检索, v0.7.0+) · `lib/anchors.js`(项目级实例锚点, v0.7.0+) · `lib/settings-api.js`(面板 RPC, 文件名保留以兼容既有 RPC 与测试) · `lib/tool-usage.js`(会话级工具调用/运行中计数, v0.14.0+) · `lib/tools/*.js`(每工具一个模块) · `lib/index.js`(入口)
 - 客户端入口(v0.13.0+): `lib/client.js` 在 `sidebar.panellist` 注册左侧栏「Workbench ECS」入口、在 `main` keyed slot 注册同一 id 的整页, 不再使用 `settings.section`; 本地联调需 DSH ≥ 0.2.0-rc.2。v0.14.0 起另在 `conversation.session.panel.section` 注册同 id 的会话面板分栏(需 DSH 0.3+), 并注入 `layout` 以在分栏里切换到整页面板; 本地修改 Host 端文件后可在插件管理里对 `include:workbench-ecs` 执行一次 set_plugin(enabled=true) 触发热重载
 - 动态挂载(临时会话): `npm run build:body` 后把生成的 body 用于 `cordis_define` 的 `code.host`
+- DSH 0.4 兼容(v0.15.0): timer 服务键为 `std:timer`(旧版是 `timer`, 由 `lib/common.js` 的 `timerOf` 统一解析并保留本机定时器兜底); `engines.dsh` 与 peer 区间含 `^0.4.0-rc.1`, devDependency 的 `@deepseek-ai/dsh-tools` 升到 0.4 内核用于离线复核工具定义
 - CI: [GitHub Actions](../../.github/workflows/ci.yml) —— push/PR 跑测试, `v*` tag 自动发布 npm
 - 发版前请读下面的「发布流程(踩过的坑)」
 - 类型声明: [`lib/types/index.d.ts`](../../lib/types/index.d.ts)

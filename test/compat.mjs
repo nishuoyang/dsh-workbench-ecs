@@ -1,6 +1,7 @@
 // ============================================================================
 // test/compat.mjs —— 跨 DSH 运行时兼容性守卫(v0.9.0 桌面端适配; v0.12.0 增加 DSH 0.3;
-//                    v0.13.0 改为左侧栏全局面板, 最低支持 DSH 0.2.0-rc.2)
+//                    v0.13.0 改为左侧栏全局面板, 最低支持 DSH 0.2.0-rc.2;
+//                    v0.15.0 增加 DSH 0.4)
 // ----------------------------------------------------------------------------
 // 背景(v0.9.0 实测于 2026-10-01):
 //   * 浏览器端 = `dsh web`, 曾运行 **DSH 0.1.1-rc.2**(全局 npm 安装);
@@ -13,6 +14,9 @@
 // v0.13.0: 面板入口从左下角设置弹窗(settings.section)改为左侧栏全局面板
 //   (sidebar.panellist + main keyed slot)。这套接口在 DSH 0.2.0-rc.2 已存在,
 //   但 0.1.1-rc.2 没有 —— 因此最低支持版本提升到 0.2.0-rc.2, 0.1.x 不再列出。
+// v0.15.0 增加 DSH 0.4 基线: 0.4.0-rc.1(当前桌面应用内置运行时)。0.4 把
+//   timer 服务键改为 std:timer; 工具注册/webServer/subprocess/jobs/session-panel
+//   slot/layout.selectPanel 契约保持不变。
 //
 // 这带来两类**会让插件在桌面端彻底消失**的坑, 本文件把两类都变成回归项:
 //
@@ -27,8 +31,8 @@
 //
 // 2) 工具定义契约:`defineTool` 会把 parameters / output.schema 编译进受支持的
 //    JSON Schema 子集, `tools.register()` 再校验 `output { schema, render }`。
-//    第 2 节用**真内核**(@deepseek-ai/dsh-tools, devDependency 随 v0.12.0
-//    升级到 0.3.0-rc.x; 旧运行时使用的 0.1.1-rc.2 / 0.2.0-rc.2 已验证
+//    第 2 节用**真内核**(@deepseek-ai/dsh-tools, devDependency 随 v0.15.0
+//    升级到 0.4.0-rc.1; 旧运行时使用的 0.1.1-rc.2 / 0.2.0-rc.2 / 0.3.0-rc.x 已验证
 //    defineTool / register / schema 校验契约一致)对每个注册后的定义做离线复核。
 //
 // 运行: node test/compat.mjs  (由 npm test 串起)
@@ -50,7 +54,8 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const KNOWN_DSH_RUNTIMES = [
   { version: '0.2.0-rc.2', where: '桌面应用内置运行时(dsh-desktop-host)' },
   { version: '0.3.0-rc.1', where: 'GitHub issue #1 报告的 DSH 运行时' },
-  { version: '0.3.0-rc.2', where: '当前桌面应用内置运行时(dsh-desktop-host)' },
+  { version: '0.3.0-rc.2', where: '曾验证的桌面应用内置运行时(dsh-desktop-host)' },
+  { version: '0.4.0-rc.1', where: '当前桌面应用内置运行时(dsh-desktop-host)' },
 ]
 
 // 解析 `x.y.z[-prerelease]` 为数字段 + 预发布标识数组。
@@ -158,8 +163,14 @@ assert.equal(satisfies('0.3.0-rc.1', '^0.1.1-rc.2 || ^0.2.0-rc.2 || ^0.3.0-rc.1'
 assert.equal(satisfies('0.3.0-rc.2', '^0.3.0-rc.1'), true, '比较器自检: ^0.3.0-rc.1 必须接受 0.3.0-rc.2')
 assert.equal(satisfies('0.3.0', '^0.3.0-rc.1'), true, '比较器自检: ^0.3.0-rc.1 必须接受 0.3.0 正式版')
 assert.equal(satisfies('0.4.0-rc.1', '^0.3.0-rc.1'), false, '比较器自检: ^0.3.0-rc.1 必须拒绝 0.4.x')
+assert.equal(satisfies('0.4.0-rc.1', '^0.4.0-rc.1'), true, '比较器自检: ^0.4.0-rc.1 必须接受下界自身')
+assert.equal(satisfies('0.4.0', '^0.4.0-rc.1'), true, '比较器自检: ^0.4.0-rc.1 必须接受 0.4.0 正式版')
+assert.equal(satisfies('0.4.9', '^0.4.0-rc.1'), true, '比较器自检: ^0.4.0-rc.1 必须接受同 minor 的 0.4.x')
+assert.equal(satisfies('0.5.0-rc.1', '^0.4.0-rc.1'), false, '比较器自检: ^0.4.0-rc.1 必须拒绝 0.5.x')
 assert.equal(satisfies('0.2.0-rc.2', '^0.2.0-rc.2 || ^0.3.0-rc.1'), true, '比较器自检: 新最低区间必须接受 0.2.0-rc.2')
 assert.equal(satisfies('0.1.1-rc.2', '^0.2.0-rc.2 || ^0.3.0-rc.1'), false, '比较器自检: 新最低区间必须拒绝 0.1.1-rc.2')
+assert.equal(satisfies('0.4.0-rc.1', '^0.2.0-rc.2 || ^0.3.0-rc.1 || ^0.4.0-rc.1'), true,
+  '比较器自检: 新增 0.4 区间后必须接受 0.4.0-rc.1')
 assert.equal(satisfies('0.2.0-rc.2', '>=0.1.1-rc.2 <0.3.0'), true, '比较器自检: 显式区间必须接受 0.2.0-rc.2')
 assert.equal(satisfies('4.0.4', '^4.0.1'), true, '比较器自检: cordis 4.0.4 应满足 ^4.0.1')
 
@@ -192,12 +203,14 @@ if (semverPath !== null) {
     ...(typeof enginesDsh === 'string' ? [enginesDsh] : []),
     '^0.1.1-rc.2', '^0.1.1-rc.2 || ^0.2.0-rc.2',
     '^0.1.1-rc.2 || ^0.2.0-rc.2 || ^0.3.0-rc.1',
+    '^0.2.0-rc.2 || ^0.3.0-rc.1 || ^0.4.0-rc.1', '^0.4.0-rc.1',
     '>=0.1.1-rc.2 <0.3.0', '~0.1.1',
   ])]
   const versions = [
     '0.1.1-rc.1', '0.1.1-rc.2', '0.1.1', '0.1.2-alpha.1', '0.1.7-rc.2',
     '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0',
-    '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0', '0.4.0-rc.1',
+    '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0',
+    '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.9', '0.5.0-rc.1',
     '4.0.1', '4.0.4', '5.0.0',
   ]
   const mismatches = []
@@ -235,8 +248,9 @@ for (const runtime of KNOWN_DSH_RUNTIMES) {
   }
 }
 // cordis 不在宿主的版本闸门里(闸门只看 @deepseek-ai/dsh*), 但它决定 ESM 解析,
-// 所以同样要求覆盖实测的 cordis 版本(DSH 0.2 使用 cordis 4.0.4, DSH 0.3 使用 4.2.0)。
-for (const cordisVersion of ['4.0.4', '4.2.0']) {
+// 所以同样要求覆盖实测的 cordis 版本(DSH 0.2 使用 cordis 4.0.4, DSH 0.3 使用 4.2.0,
+// DSH 0.4 使用 4.3.0)。
+for (const cordisVersion of ['4.0.4', '4.2.0', '4.3.0']) {
   if (peers['@deepseek-ai/cordis'] !== undefined) {
     assert.ok(satisfies(cordisVersion, peers['@deepseek-ai/cordis']),
       'peerDependencies["@deepseek-ai/cordis"] = "' + peers['@deepseek-ai/cordis'] + '" 不覆盖实测的 cordis ' + cordisVersion)
@@ -322,8 +336,8 @@ assert.deepEqual(shapeViolations, [], '工具定义形状不满足宿主协议: 
 
 // 真内核复核: 用内核自己的校验函数把 parameters / output.schema 再走一遍子集校验,
 // 并确认定义里"作者手写"的那部分能通过内核编译 —— 这是工具定义能在该内核上注册的
-// 最强离线证据(v0.12.0 起 devDependency 是 DSH 0.3 内核; 真实宿主加载另由
-// 本地临时 profile 的 DSH 0.3.0-rc.2 启动 + /health 实机核验)。
+// 最强离线证据(v0.15.0 起 devDependency 是 DSH 0.4 内核; 真实宿主加载另由
+// 本地临时 profile 的 DSH 0.4.0-rc.1 启动 + /health 实机核验)。
 if (kernel !== null) {
   for (const symbol of ['assertSupportedJsonSchema', 'validateArgs', 'defineTool']) {
     assert.equal(typeof kernel[symbol], 'function', '内核应导出 ' + symbol)
